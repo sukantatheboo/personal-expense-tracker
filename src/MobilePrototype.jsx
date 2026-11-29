@@ -20,6 +20,7 @@ import {
   STORAGE_KEYS,
 } from "./data.js";
 import { triggerHaptic } from "./haptics.js";
+import { suggestExpenseCategory } from "./categorySuggestion.js";
 import { CARD_PROVIDERS } from "./cardProviders.js";
 import {
   CategorySymbol,
@@ -538,71 +539,10 @@ function suggestedCategory(description, expenses = [], excludeId = null) {
   const title = String(description || "")
     .trim()
     .toLocaleLowerCase();
-  if (!title) return "";
-  if (getDynamicEntertainmentService(title)) return "Entertainment";
-  const exactCategory = Object.keys(CAT)
-    .filter((category) => category !== "Savings")
-    .find((category) => category.toLocaleLowerCase() === title);
-  if (exactCategory) return exactCategory;
-  const rules = [
-    [
-      "Loan",
-      /\b(loans?|emis?|installments?|instalments?|mortgage|debt|repay(?:ment)?|bkash\s*loan|nagad\s*loan|rocket\s*loan|upay\s*loan|mfs\s*loan|nano\s*loan|bank\s*loan|personal\s*loan|home\s*loan|car\s*loan|auto\s*loan|bike\s*loan|education\s*loan|student\s*loan|business\s*loan|credit\s*emi|card\s*emi|pay\s*later|paylater|loan\s*interest|emi\s*payment|loan\s*payment)\b/,
-    ],
-    [
-      "Food",
-      /\b(food|lunch|dinner|breakfast|snack|coffee|tea|restaurant|meal|grocery|groceries|takeaway|takeout|cafe|bakery|fruit|vegetables?)\b/,
-    ],
-    [
-      "Transport",
-      /\b(transport|bus|train|uber|pathao|rickshaw|ride|fuel|petrol|cng|taxi|fare|metro|launch|parking|toll)\b/,
-    ],
-    [
-      "Entertainment",
-      /\b(entertainment|movie|cinema|concert|game|gaming|music|spotify|netflix|youtube premium|disney\+?|streaming|theatre|theater|hobby|event ticket|yt|yt\s*music|youtube|youtube\s*music|chatgpt|chat\s*gpt|claude|calude|apple\s*music|applemusic|gemini)\b/,
-    ],
-    [
-      "Education",
-      /\b(education|school|tuition|class|course|university|college|exam|lesson|textbook|stationery|coaching|learning)\b/,
-    ],
-    [
-      "Health",
-      /\b(health|doctor|medical|medicine|pharmacy|clinic|hospital|dental|dentist|checkup|treatment|lab test)\b/,
-    ],
-    [
-      "Bills",
-      /\b(bill|electricity|water|gas|internet|phone bill|mobile recharge|phone recharge|utility|subscription|wifi)\b/,
-    ],
-    [
-      "Home",
-      /\b(home|rent|furniture|household|home repair|repair|cleaning|decor|appliance|plumbing)\b/,
-    ],
-    [
-      "Shopping",
-      /\b(shop(?:ping)?|diy|market|clothes?|clothing|dress|shoes?|supermarket|online order|purchase|bought|buy|electronics|gadget)\b/,
-    ],
-  ];
-  const keywordMatch = rules.find(([, pattern]) => pattern.test(title));
-  if (keywordMatch) return keywordMatch[0];
-
-  const words = new Set(
-    title.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2),
-  );
-  let best = { score: 0, category: "" };
-  for (const expense of expenses) {
-    if (!expense || expense.id === excludeId || expense.cat === "Savings")
-      continue;
-    const pastWords = new Set(
-      String(expense.desc || "")
-        .toLocaleLowerCase()
-        .split(/[^\p{L}\p{N}]+/u)
-        .filter((word) => word.length > 2),
-    );
-    const overlap = [...words].filter((word) => pastWords.has(word)).length;
-    const score = overlap / Math.max(words.size, pastWords.size, 1);
-    if (overlap && score > best.score) best = { score, category: expense.cat };
-  }
-  return best.score >= 0.5 && best.category !== "Savings" ? best.category : "";
+  return suggestExpenseCategory(description, expenses, excludeId, {
+    categories: Object.keys(CAT),
+    isDynamicEntertainment: Boolean(getDynamicEntertainmentService(title)),
+  });
 }
 
 // Cross-platform iOS & Android swipe-to-delete click-through guard
@@ -1436,7 +1376,7 @@ const ExpenseRow = memo(function ExpenseRow({
                   : ""}
                 {e.rec ? " · Recurring" : ""}
               </span>
-              {suggestion && suggestion !== e.cat ? (
+              {suggestion && e.cat !== "Savings" && suggestion !== e.cat ? (
                 <span
                   className="category-suggestion-inline"
                   style={{
@@ -3028,7 +2968,11 @@ function Home({
                 onDelete={onDelete}
                 onSkip={onSkip}
                 onDuplicate={onDuplicate}
-                suggestion={suggestedCategory(e.desc, S.exp, e.id)}
+                suggestion={
+                  e.cat === "Savings"
+                    ? ""
+                    : suggestedCategory(e.desc, S.exp, e.id)
+                }
                 isNew={highlightedExpenseId === e.id}
               />
             ))
@@ -3946,7 +3890,7 @@ function Activity({
                       onOpenTransaction={onOpenTransaction}
                       onDeleteTransaction={onDeleteTransaction}
                       suggestion={
-                        e.sourceType !== "tx"
+                        e.sourceType !== "tx" && e.cat !== "Savings"
                           ? suggestedCategory(e.desc, S.exp, e.id)
                           : ""
                       }
@@ -6455,7 +6399,8 @@ function AddSheet({
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const setTxField = (k, v) => setTx((x) => ({ ...x, [k]: v }));
   const custom = f.date !== ld() && f.date !== ago(1);
-  const categorySuggestion = suggestedCategory(f.desc, expenses);
+  const categorySuggestion =
+    f.cat === "Savings" ? "" : suggestedCategory(f.desc, expenses);
 
   const isTxMode = mode === "income" || mode === "transfer";
   const isTransfer = mode === "transfer";
@@ -8103,7 +8048,9 @@ function DetailSheet({
   const set = (key, value) => setF((current) => ({ ...current, [key]: value }));
   const customDate = f.date !== ld() && f.date !== ago(1);
   const activeSuggestion =
-    suggestedCategory(f.desc, expenses, e.id) || suggestion || "";
+    f.cat === "Savings"
+      ? ""
+      : suggestedCategory(f.desc, expenses, e.id) || suggestion || "";
   const rawAmtStr = String(f.amt ?? "").trim();
   const amtNum = parseAmount(f.amt);
   const hasExplicitInvalidAmt =
@@ -8433,7 +8380,8 @@ function RecurringDetailSheet({
   const amtInputRef = useRef(null);
   const descInputRef = useRef(null);
   const set = (key, value) => setF((current) => ({ ...current, [key]: value }));
-  const activeSuggestion = suggestedCategory(f.desc, expenses) || "";
+  const activeSuggestion =
+    f.cat === "Savings" ? "" : suggestedCategory(f.desc, expenses) || "";
   const amtNum = parseAmount(f.amt);
   const isSavings = f.cat === "Savings";
   const savingsId = getSavingsAccountId(cards);
@@ -15828,7 +15776,11 @@ export default function MobilePrototype({
           key={detail.id}
           e={detail}
           expenses={S.exp}
-          suggestion={suggestedCategory(detail.desc, S.exp, detail.id)}
+          suggestion={
+            detail.cat === "Savings"
+              ? ""
+              : suggestedCategory(detail.desc, S.exp, detail.id)
+          }
           cards={cards}
           deletedCards={S?.deletedCards}
           onSave={updateExpense}
