@@ -4,6 +4,7 @@ import {
   computeHeaderOpacities,
   computeHeaderScrollRange,
   computeScrollProgress,
+  createDockRevealController,
   createDockScrollState,
   stepDockScrollVisibility,
 } from "../src/scrollMath.js";
@@ -108,4 +109,57 @@ test("Dock direction logic: accumulates 24px down to hide, 12px up to show, pinn
     { ...viewport, scrollTop: 10 },
   );
   assert.equal(state.hidden, false);
+});
+
+test("Dock reveal controller: auto-reveals after scroll idle and respects active touch hold", () => {
+  let nextId = 1;
+  const timers = new Map();
+  let revealCount = 0;
+
+  const ctrl = createDockRevealController({
+    idleMs: 900,
+    onReveal: () => {
+      revealCount += 1;
+    },
+    setTimer: (fn, ms) => {
+      const id = nextId++;
+      timers.set(id, { fn, ms });
+      return id;
+    },
+    clearTimer: (id) => {
+      timers.delete(id);
+    },
+  });
+
+  // Scrolling down hides and schedules reveal
+  ctrl.notifyScroll(true);
+  assert.equal(timers.size, 1);
+  assert.equal([...timers.values()][0].ms, 900);
+
+  // Subsequent scroll event resets the timer instead of firing early
+  const firstId = [...timers.keys()][0];
+  ctrl.notifyScroll(true);
+  assert.equal(timers.has(firstId), false);
+  assert.equal(timers.size, 1);
+
+  // Firing the idle timer reveals the dock once
+  const [activeId, activeTimer] = [...timers.entries()][0];
+  timers.delete(activeId);
+  activeTimer.fn();
+  assert.equal(revealCount, 1);
+
+  // Active touch hold pauses auto-reveal until touchend
+  ctrl.notifyTouchStart();
+  ctrl.notifyScroll(true);
+  assert.equal(timers.size, 0);
+  ctrl.notifyTouchEnd();
+  assert.equal(timers.size, 1);
+
+  // Becoming visible manually or disposing cancels any pending timer
+  ctrl.notifyScroll(false);
+  assert.equal(timers.size, 0);
+  ctrl.notifyScroll(true);
+  assert.equal(timers.size, 1);
+  ctrl.dispose();
+  assert.equal(timers.size, 0);
 });

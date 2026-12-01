@@ -10,6 +10,7 @@ const STATIC_PATHS = [
   "index.html",
   "manifest.webmanifest",
   "fonts/fonts.css",
+  "apple-touch-icon.png",
   "favicon.svg",
   "icon.svg",
   "icons/badge-96.png",

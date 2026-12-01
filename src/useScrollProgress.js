@@ -8,6 +8,7 @@ import {
 import {
   computeHeaderScrollRange,
   computeScrollProgress,
+  createDockRevealController,
   createDockScrollState,
   stepDockScrollVisibility,
 } from "./scrollMath.js";
@@ -202,6 +203,16 @@ export function useScrollProgress({
     if (!scroller) return undefined;
 
     let ticking = false;
+    const revealController = hideDockOnScroll
+      ? createDockRevealController({
+          onReveal: () => {
+            dockScrollStateRef.current = createDockScrollState(
+              scroller.scrollTop,
+            );
+            applyDockScrollHidden(false);
+          },
+        })
+      : null;
 
     const update = () => {
       ticking = false;
@@ -222,6 +233,7 @@ export function useScrollProgress({
         );
         dockScrollStateRef.current = nextDockState;
         applyDockScrollHidden(nextDockState.hidden);
+        revealController?.notifyScroll(nextDockState.hidden);
       }
     };
 
@@ -232,6 +244,14 @@ export function useScrollProgress({
       }
     };
 
+    const onTouchStart = () => {
+      revealController?.notifyTouchStart();
+    };
+
+    const onTouchEnd = () => {
+      revealController?.notifyTouchEnd();
+    };
+
     const onResize = () => {
       measureHeaderRange();
       applyProgressFromScrollTop(scroller.scrollTop);
@@ -240,6 +260,11 @@ export function useScrollProgress({
     measureHeaderRange();
     applyProgressFromScrollTop(scroller.scrollTop);
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    if (revealController) {
+      scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+      scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+      scroller.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    }
     window.addEventListener("resize", onResize, { passive: true });
 
     return () => {
@@ -247,7 +272,13 @@ export function useScrollProgress({
         window.cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = 0;
       }
+      revealController?.dispose();
       scroller.removeEventListener("scroll", onScroll);
+      if (revealController) {
+        scroller.removeEventListener("touchstart", onTouchStart);
+        scroller.removeEventListener("touchend", onTouchEnd);
+        scroller.removeEventListener("touchcancel", onTouchEnd);
+      }
       window.removeEventListener("resize", onResize);
     };
   }, [

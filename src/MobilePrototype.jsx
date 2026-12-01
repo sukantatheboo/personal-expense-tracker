@@ -1,5 +1,4 @@
 import React, {
-  lazy,
   memo,
   Suspense,
   useCallback,
@@ -60,6 +59,11 @@ import {
 import "./MobilePrototype.css";
 import { useScrollProgress } from "./useScrollProgress.js";
 import {
+  createDockRevealController,
+  createDockScrollState,
+  stepDockScrollVisibility,
+} from "./scrollMath.js";
+import {
   QuickActionsRow,
   QuickAction,
   FallbackIcons,
@@ -85,8 +89,7 @@ import {
 
 import SpendLogin from "./components/SpendLogin.jsx";
 import SegmentedControl from "./components/SegmentedControl.jsx";
-
-const MonthEndBanner = lazy(() => import("./components/MonthEndBanner.jsx"));
+import MonthEndBanner from "./components/MonthEndBanner.jsx";
 
 // Dynamic runtime platform detection (Capacitor native shell + mobile browser / DevTools emulation)
 function detectMobilePlatform() {
@@ -1495,6 +1498,8 @@ const ExpenseRow = memo(function ExpenseRow({
 function Sheet({
   onClose,
   children,
+  header,
+  headerClassName = "",
   actions,
   actionsClassName = "",
   contentRef,
@@ -1503,9 +1508,16 @@ function Sheet({
   const sheetRef = useRef(null);
   const overlayRef = useRef(null);
   const scrollRef = useRef(null);
+  const actionsRef = useRef(null);
+  const hasActions = Boolean(actions);
+  const [isContentScrolled, setIsContentScrolled] = useState(false);
+  const [actionsHidden, setActionsHidden] = useState(false);
+  const actionsScrollStateRef = useRef(createDockScrollState(0));
   const setScrollNode = useCallback(
     (node) => {
       scrollRef.current = node;
+      setIsContentScrolled(Boolean(node && node.scrollTop > 4));
+      actionsScrollStateRef.current = createDockScrollState(node?.scrollTop || 0);
       if (typeof contentRef === "function") {
         contentRef(node);
       } else if (contentRef && typeof contentRef === "object") {
@@ -2013,18 +2025,122 @@ function Sheet({
       }
     };
 
+    const revealController = hasActions
+      ? createDockRevealController({
+          onReveal: () => {
+            actionsScrollStateRef.current = createDockScrollState(
+              scrollNode.scrollTop,
+            );
+            setActionsHidden(false);
+          },
+        })
+      : null;
+
+    const syncScrollVisuals = () => {
+      const nextScrolled = scrollNode.scrollTop > 4;
+      setIsContentScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+
+      if (!hasActions) {
+        setActionsHidden((prev) => (prev ? false : prev));
+        return;
+      }
+
+      if (
+        actionsRef.current &&
+        document.activeElement &&
+        actionsRef.current.contains(document.activeElement)
+      ) {
+        revealController?.notifyScroll(false);
+        return;
+      }
+
+      const nextDockState = stepDockScrollVisibility(
+        actionsScrollStateRef.current,
+        {
+          scrollTop: scrollNode.scrollTop,
+          scrollHeight: scrollNode.scrollHeight,
+          clientHeight: scrollNode.clientHeight,
+        },
+      );
+      actionsScrollStateRef.current = nextDockState;
+      setActionsHidden((prev) =>
+        prev === nextDockState.hidden ? prev : nextDockState.hidden,
+      );
+      revealController?.notifyScroll(nextDockState.hidden);
+    };
+
+    const onRevealTouchStart = () => {
+      revealController?.notifyTouchStart();
+    };
+
+    const onRevealTouchEnd = () => {
+      revealController?.notifyTouchEnd();
+    };
+
+    syncScrollVisuals();
+    scrollNode.addEventListener("scroll", syncScrollVisuals, { passive: true });
     scrollNode.addEventListener("touchstart", onTouchStart, { passive: true });
     scrollNode.addEventListener("touchmove", onTouchMove, { passive: false });
     scrollNode.addEventListener("touchend", onTouchEnd, { passive: true });
     scrollNode.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    if (revealController) {
+      scrollNode.addEventListener("touchstart", onRevealTouchStart, {
+        passive: true,
+      });
+      scrollNode.addEventListener("touchend", onRevealTouchEnd, {
+        passive: true,
+      });
+      scrollNode.addEventListener("touchcancel", onRevealTouchEnd, {
+        passive: true,
+      });
+    }
+
+    let scrollResizeObserver = null;
+    if (typeof ResizeObserver === "function") {
+      scrollResizeObserver = new ResizeObserver(syncScrollVisuals);
+      scrollResizeObserver.observe(scrollNode);
+    }
 
     return () => {
+      revealController?.dispose();
+      scrollResizeObserver?.disconnect();
+      scrollNode.removeEventListener("scroll", syncScrollVisuals);
       scrollNode.removeEventListener("touchstart", onTouchStart);
       scrollNode.removeEventListener("touchmove", onTouchMove);
       scrollNode.removeEventListener("touchend", onTouchEnd);
       scrollNode.removeEventListener("touchcancel", onTouchEnd);
+      if (revealController) {
+        scrollNode.removeEventListener("touchstart", onRevealTouchStart);
+        scrollNode.removeEventListener("touchend", onRevealTouchEnd);
+        scrollNode.removeEventListener("touchcancel", onRevealTouchEnd);
+      }
     };
-  }, [startDrag, moveDrag, endDrag]);
+  }, [startDrag, moveDrag, endDrag, hasActions, detent]);
+
+  useLayoutEffect(() => {
+    const sheetNode = sheetRef.current;
+    const actionsNode = actionsRef.current;
+    if (!sheetNode) return undefined;
+    if (!hasActions || !actionsNode) {
+      sheetNode.style.removeProperty("--sheet-actions-h");
+      return undefined;
+    }
+
+    const syncActionsHeight = () => {
+      const h = actionsNode.offsetHeight;
+      if (h > 0) {
+        sheetNode.style.setProperty("--sheet-actions-h", `${h}px`);
+      }
+    };
+
+    syncActionsHeight();
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(syncActionsHeight);
+      ro.observe(actionsNode);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, [hasActions, actionsClassName]);
 
   return (
     <div
@@ -2036,8 +2152,9 @@ function Sheet({
     >
       <div
         ref={sheetRef}
-        className={`sh${detent === "expanded" ? " is-expanded-detent" : ""}`}
+        className={`sh${detent === "expanded" ? " is-expanded-detent" : ""}${header ? " has-sheet-header" : ""}${hasActions ? " has-sheet-actions" : ""}`}
         data-detent={detent}
+        data-content-scrolled={isContentScrolled ? "true" : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="sheet-title"
@@ -2059,6 +2176,22 @@ function Sheet({
         >
           <div className="grab" aria-hidden="true" />
         </div>
+        {header && (
+          <div
+            className={`sheet-header${headerClassName ? ` ${headerClassName}` : ""}`}
+            onPointerDown={(e) => {
+              if (
+                !e.target.closest(
+                  "button, input, textarea, select, a, .seg-ctrl, .card-options-switcher-wrap, .add-card-filter-track",
+                )
+              ) {
+                onTopPointerDown(e);
+              }
+            }}
+          >
+            {header}
+          </div>
+        )}
         <div
           ref={setScrollNode}
           className="sheet-content"
@@ -2078,7 +2211,11 @@ function Sheet({
         </div>
         {actions && (
           <div
+            ref={actionsRef}
             className={`sheet-actions${actionsClassName ? ` ${actionsClassName}` : ""}`}
+            data-scroll-hidden={actionsHidden ? "true" : undefined}
+            aria-hidden={actionsHidden ? "true" : undefined}
+            inert={Boolean(actionsHidden)}
           >
             {actions}
           </div>
@@ -2666,16 +2803,14 @@ function Home({
   return (
     <>
       {shouldShowBanner && (
-        <Suspense fallback={null}>
-          <MonthEndBanner
-            month={bannerMonth}
-            isPreview={isCurrentMonth}
-            transactions={S?.exp || []}
-            amountOf={(t) => (t.cat === "Savings" ? 0 : t.amt)}
-            categoryOf={(t) => t.cat}
-            currency="৳"
-          />
-        </Suspense>
+        <MonthEndBanner
+          month={bannerMonth}
+          isPreview={isCurrentMonth}
+          transactions={S?.exp || []}
+          amountOf={(t) => (t.cat === "Savings" ? 0 : t.amt)}
+          categoryOf={(t) => t.cat}
+          currency="৳"
+        />
       )}
       <div className="hd">
         <div>
@@ -6554,6 +6689,43 @@ function AddSheet({
   return (
     <Sheet
       onClose={onClose}
+      header={
+        <>
+          <h3 id="sheet-title">
+            {mode === "income"
+              ? "New income"
+              : mode === "transfer"
+                ? "New transfer"
+                : f.cat === "Savings" && hasSavingsAccount
+                  ? "Savings transfer"
+                  : "New expense"}
+          </h3>
+          {(!iv || iv === "none") && onSaveTx && (
+            <Seg
+              className="sheet-mode-seg"
+              value={mode}
+              onPick={handleModePick}
+              options={[
+                ["expense", "Expense"],
+                [
+                  "income",
+                  <span className="seg-item-with-icon" key="income">
+                    <TransactionSymbol type="income" />
+                    <span>Income</span>
+                  </span>,
+                ],
+                [
+                  "transfer",
+                  <span className="seg-item-with-icon" key="transfer">
+                    <TransactionSymbol type="transfer" />
+                    <span>Transfer</span>
+                  </span>,
+                ],
+              ]}
+            />
+          )}
+        </>
+      }
       actions={
         isTxMode ? (
           <button
@@ -6596,39 +6768,6 @@ function AddSheet({
         )
       }
     >
-      <h3 id="sheet-title">
-        {mode === "income"
-          ? "New income"
-          : mode === "transfer"
-            ? "New transfer"
-            : f.cat === "Savings" && hasSavingsAccount
-              ? "Savings transfer"
-              : "New expense"}
-      </h3>
-      {(!iv || iv === "none") && onSaveTx && (
-        <Seg
-          className="sheet-mode-seg"
-          value={mode}
-          onPick={handleModePick}
-          options={[
-            ["expense", "Expense"],
-            [
-              "income",
-              <span className="seg-item-with-icon" key="income">
-                <TransactionSymbol type="income" />
-                <span>Income</span>
-              </span>,
-            ],
-            [
-              "transfer",
-              <span className="seg-item-with-icon" key="transfer">
-                <TransactionSymbol type="transfer" />
-                <span>Transfer</span>
-              </span>,
-            ],
-          ]}
-        />
-      )}
       <HeroAmountField
         value={f.amt}
         onChange={(val) => {
@@ -7325,6 +7464,75 @@ function TxSheet({
   return (
     <Sheet
       onClose={onClose}
+      header={
+        <>
+          <h3 id="sheet-title">Account activity</h3>
+          <Seg
+            className="sheet-mode-seg"
+            value={g.type}
+            onPick={(v) => {
+              setAmtError("");
+              if (v === "transfer" && !hasUnfrozenCard) {
+                const lockedCard =
+                  cards.find((c) => c.id === defaultAccount) || cards[0];
+                triggerHaptic("warning");
+                onLockedCardNotice?.(lockedCard?.name);
+                return;
+              }
+              setG((current) => {
+                if (v !== "transfer") {
+                  return { ...current, type: v, note: "" };
+                }
+                const candidateFrom = current.fromAccount || current.acct;
+                const isCandidateFrozen = Boolean(
+                  cards.find((c) => c.id === candidateFrom)?.frozen,
+                );
+                const resolvedFrom =
+                  !isCandidateFrozen && candidateFrom
+                    ? candidateFrom
+                    : unfrozenFromOptions[0]?.[0] || candidateFrom;
+                const resolvedTo =
+                  current.toAccount && current.toAccount !== resolvedFrom
+                    ? current.toAccount
+                    : cards.find((c) => c.id !== resolvedFrom)?.id || "";
+                return {
+                  ...current,
+                  type: v,
+                  note: "",
+                  fromAccount: resolvedFrom,
+                  toAccount: resolvedTo,
+                };
+              });
+              setTimeout(() => {
+                amtInputRef.current?.focus({ preventScroll: true });
+              }, 0);
+            }}
+            options={[
+              [
+                "income",
+                <span className="seg-item-with-icon" key="income">
+                  <TransactionSymbol type="income" />
+                  <span>Income</span>
+                </span>,
+              ],
+              [
+                "transfer",
+                <span className="seg-item-with-icon" key="transfer">
+                  <TransactionSymbol type="transfer" />
+                  <span>Transfer</span>
+                </span>,
+              ],
+              [
+                "adjust",
+                <span className="seg-item-with-icon" key="adjust">
+                  <TransactionSymbol type="adjust" />
+                  <span>Adjust</span>
+                </span>,
+              ],
+            ]}
+          />
+        </>
+      }
       actions={
         <button
           type="button"
@@ -7347,71 +7555,6 @@ function TxSheet({
         </button>
       }
     >
-      <h3 id="sheet-title">Account activity</h3>
-      <Seg
-        className="sheet-mode-seg"
-        value={g.type}
-        onPick={(v) => {
-          setAmtError("");
-          if (v === "transfer" && !hasUnfrozenCard) {
-            const lockedCard =
-              cards.find((c) => c.id === defaultAccount) || cards[0];
-            triggerHaptic("warning");
-            onLockedCardNotice?.(lockedCard?.name);
-            return;
-          }
-          setG((current) => {
-            if (v !== "transfer") {
-              return { ...current, type: v, note: "" };
-            }
-            const candidateFrom = current.fromAccount || current.acct;
-            const isCandidateFrozen = Boolean(
-              cards.find((c) => c.id === candidateFrom)?.frozen,
-            );
-            const resolvedFrom =
-              !isCandidateFrozen && candidateFrom
-                ? candidateFrom
-                : unfrozenFromOptions[0]?.[0] || candidateFrom;
-            const resolvedTo =
-              current.toAccount && current.toAccount !== resolvedFrom
-                ? current.toAccount
-                : cards.find((c) => c.id !== resolvedFrom)?.id || "";
-            return {
-              ...current,
-              type: v,
-              note: "",
-              fromAccount: resolvedFrom,
-              toAccount: resolvedTo,
-            };
-          });
-          setTimeout(() => {
-            amtInputRef.current?.focus({ preventScroll: true });
-          }, 0);
-        }}
-        options={[
-          [
-            "income",
-            <span className="seg-item-with-icon" key="income">
-              <TransactionSymbol type="income" />
-              <span>Income</span>
-            </span>,
-          ],
-          [
-            "transfer",
-            <span className="seg-item-with-icon" key="transfer">
-              <TransactionSymbol type="transfer" />
-              <span>Transfer</span>
-            </span>,
-          ],
-          [
-            "adjust",
-            <span className="seg-item-with-icon" key="adjust">
-              <TransactionSymbol type="adjust" />
-              <span>Adjust</span>
-            </span>,
-          ],
-        ]}
-      />
       <HeroAmountField
         value={g.amt}
         onChange={(val) => {
@@ -7739,6 +7882,61 @@ function AccountTxDetailSheet({
   return (
     <Sheet
       onClose={onClose}
+      header={
+        <>
+          <h3 id="sheet-title">Edit account activity</h3>
+          <Seg
+            className="sheet-mode-seg"
+            value={g.type}
+            onPick={(v) => {
+              setAmtError("");
+              setG((current) => {
+                const nextFrom =
+                  v === "transfer"
+                    ? current.fromAccount || current.acct
+                    : current.fromAccount;
+                const fromCard = cards.find((c) => c.id === nextFrom);
+                const resolvedFrom = fromCard?.frozen
+                  ? cards.find((c) => !c.frozen)?.id || nextFrom
+                  : nextFrom;
+                return {
+                  ...current,
+                  type: v,
+                  acct: v === "transfer" ? resolvedFrom : current.acct,
+                  fromAccount:
+                    v === "transfer" ? resolvedFrom : current.fromAccount,
+                };
+              });
+              setTimeout(() => {
+                amtInputRef.current?.focus({ preventScroll: true });
+              }, 0);
+            }}
+            options={[
+              [
+                "income",
+                <span className="seg-item-with-icon" key="income">
+                  <TransactionSymbol type="income" />
+                  <span>Income</span>
+                </span>,
+              ],
+              [
+                "transfer",
+                <span className="seg-item-with-icon" key="transfer">
+                  <TransactionSymbol type="transfer" />
+                  <span>Transfer</span>
+                </span>,
+              ],
+              [
+                "adjust",
+                <span className="seg-item-with-icon" key="adjust">
+                  <TransactionSymbol type="adjust" />
+                  <span>Adjust</span>
+                </span>,
+              ],
+            ]}
+          />
+        </>
+      }
       actionsClassName="is-paired"
       actions={
         <>
@@ -7771,57 +7969,6 @@ function AccountTxDetailSheet({
         </>
       }
     >
-      <h3 id="sheet-title">Edit account activity</h3>
-      <Seg
-        className="sheet-mode-seg"
-        value={g.type}
-        onPick={(v) => {
-          setAmtError("");
-          setG((current) => {
-            const nextFrom =
-              v === "transfer"
-                ? current.fromAccount || current.acct
-                : current.fromAccount;
-            const fromCard = cards.find((c) => c.id === nextFrom);
-            const resolvedFrom = fromCard?.frozen
-              ? cards.find((c) => !c.frozen)?.id || nextFrom
-              : nextFrom;
-            return {
-              ...current,
-              type: v,
-              acct: v === "transfer" ? resolvedFrom : current.acct,
-              fromAccount:
-                v === "transfer" ? resolvedFrom : current.fromAccount,
-            };
-          });
-          setTimeout(() => {
-            amtInputRef.current?.focus({ preventScroll: true });
-          }, 0);
-        }}
-        options={[
-          [
-            "income",
-            <span className="seg-item-with-icon" key="income">
-              <TransactionSymbol type="income" />
-              <span>Income</span>
-            </span>,
-          ],
-          [
-            "transfer",
-            <span className="seg-item-with-icon" key="transfer">
-              <TransactionSymbol type="transfer" />
-              <span>Transfer</span>
-            </span>,
-          ],
-          [
-            "adjust",
-            <span className="seg-item-with-icon" key="adjust">
-              <TransactionSymbol type="adjust" />
-              <span>Adjust</span>
-            </span>,
-          ],
-        ]}
-      />
       <HeroAmountField
         value={g.amt}
         onChange={(val) => {
@@ -8131,6 +8278,7 @@ function DetailSheet({
   return (
     <Sheet
       onClose={onClose}
+      header={<h3 id="sheet-title">Edit expense</h3>}
       actionsClassName="is-paired"
       actions={
         <>
@@ -8152,7 +8300,6 @@ function DetailSheet({
         </>
       }
     >
-      <h3 id="sheet-title">Edit expense</h3>
       <HeroAmountField
         value={f.amt}
         onChange={(val) => {
@@ -8438,6 +8585,11 @@ function RecurringDetailSheet({
   return (
     <Sheet
       onClose={onClose}
+      header={
+        <h3 id="sheet-title">
+          {isSavings ? "Edit recurring savings" : "Edit recurring expense"}
+        </h3>
+      }
       actionsClassName="is-paired"
       actions={
         <>
@@ -8459,9 +8611,6 @@ function RecurringDetailSheet({
         </>
       }
     >
-      <h3 id="sheet-title">
-        {isSavings ? "Edit recurring savings" : "Edit recurring expense"}
-      </h3>
       <HeroAmountField
         value={f.amt}
         onChange={(val) => {
@@ -8675,6 +8824,14 @@ function BudgetSheet({ S, onSave, onClear, onClose }) {
   return (
     <Sheet
       onClose={onClose}
+      header={
+        <>
+          <h3 id="sheet-title">Monthly budget</h3>
+          <p className="hint" style={{ textAlign: "left" }}>
+            {fM(S?.m || "")}
+          </p>
+        </>
+      }
       actionsClassName={currentBudget ? "is-paired" : ""}
       actions={
         <>
@@ -8689,10 +8846,6 @@ function BudgetSheet({ S, onSave, onClear, onClose }) {
         </>
       }
     >
-      <h3 id="sheet-title">Monthly budget</h3>
-      <p className="hint" style={{ textAlign: "left" }}>
-        {fM(S?.m || "")}
-      </p>
       <HeroAmountField
         value={v}
         onChange={(val) => {
@@ -8781,6 +8934,14 @@ function BudgetInsightsSheet({ S, onEditBudget, onClose }) {
   return (
     <Sheet
       onClose={onClose}
+      header={
+        <>
+          <h3 id="sheet-title">Budget insights</h3>
+          <p className="hint" style={{ textAlign: "left" }}>
+            {fM(monthKey)}
+          </p>
+        </>
+      }
       actions={
         <button
           type="button"
@@ -8794,11 +8955,6 @@ function BudgetInsightsSheet({ S, onEditBudget, onClose }) {
         </button>
       }
     >
-      <h3 id="sheet-title">Budget insights</h3>
-      <p className="hint" style={{ textAlign: "left", marginBottom: 14 }}>
-        {fM(monthKey)}
-      </p>
-
       <div className="budget-insights-grid">
         <div className="budget-insights-tile">
           <span className="budget-insights-label">
@@ -8971,12 +9127,15 @@ function SettingsSheet({
   };
 
   return (
-    <Sheet onClose={onClose}>
-      <div className="mfs-settings-sheet">
+    <Sheet
+      onClose={onClose}
+      header={
         <h3 id="sheet-title" className="mfs-settings-sheet-title">
           Settings
         </h3>
-
+      }
+    >
+      <div className="mfs-settings-sheet">
         {/* Identity & Sync Card */}
         <button
           className="ri settings-profile-row mfs-settings-profile-card"
@@ -9581,80 +9740,102 @@ function AddCardSheet({
     gradient: formData.gradient || selectedProvider.gradient,
   };
 
+  const addCardHeader =
+    step === "catalog" ? (
+      <div className="add-card-sheet-header-inner">
+        <div className="add-card-header-bar is-centered">
+          <h3 id="sheet-title" className="add-card-title">
+            Add New Card
+          </h3>
+        </div>
+
+        {/* Search Bar */}
+        <div className="add-card-search-wrap">
+          <svg
+            viewBox="0 0 24 24"
+            className="add-card-search-icon"
+            aria-hidden="true"
+          >
+            <circle
+              cx="11"
+              cy="11"
+              r="7"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              fill="none"
+            />
+            <path
+              d="m20 20-3.5-3.5"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </svg>
+          <input
+            name="cardProviderSearch"
+            type="text"
+            className="add-card-search-input"
+            aria-label="Search by bank, card, or wallet"
+            placeholder="Search by bank, card, or wallet..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="add-card-search-clear"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        {/* Category / Network Filter Chips */}
+        <div className="add-card-filter-track">
+          {CARD_FILTER_TABS.map((f) => {
+            const isActive = activeFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                className={`add-card-filter-chip ${isActive ? "is-active" : ""}`}
+                onClick={() => {
+                  triggerHaptic("selection");
+                  setActiveFilter(f.id);
+                }}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : step === "customize" ? (
+      <div className="add-card-sheet-header-inner">
+        <div className="add-card-header-bar">
+          <button
+            type="button"
+            className="add-card-back-btn"
+            onClick={() => setStep("catalog")}
+            aria-label="Back to card selection"
+          >
+            ‹
+          </button>
+          <h3 id="sheet-title" className="add-card-title">
+            Add Card
+          </h3>
+          <span className="add-card-header-spacer" aria-hidden="true" />
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <Sheet onClose={onClose} contentRef={sheetScrollRef}>
+    <Sheet onClose={onClose} contentRef={sheetScrollRef} header={addCardHeader}>
       {/* ──── Step 1: Catalog ("Add New Card") ──── */}
       {step === "catalog" && (
         <div className="add-new-card-catalog">
-          <div className="add-card-header-bar is-centered">
-            <h3 id="sheet-title" className="add-card-title">
-              Add New Card
-            </h3>
-          </div>
-
-          {/* Search Bar */}
-          <div className="add-card-search-wrap">
-            <svg
-              viewBox="0 0 24 24"
-              className="add-card-search-icon"
-              aria-hidden="true"
-            >
-              <circle
-                cx="11"
-                cy="11"
-                r="7"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                fill="none"
-              />
-              <path
-                d="m20 20-3.5-3.5"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <input
-              name="cardProviderSearch"
-              type="text"
-              className="add-card-search-input"
-              aria-label="Search by bank, card, or wallet"
-              placeholder="Search by bank, card, or wallet..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="add-card-search-clear"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear search"
-              >
-                ×
-              </button>
-            )}
-          </div>
-
-          {/* Category / Network Filter Chips */}
-          <div className="add-card-filter-track">
-            {CARD_FILTER_TABS.map((f) => {
-              const isActive = activeFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`add-card-filter-chip ${isActive ? "is-active" : ""}`}
-                  onClick={() => {
-                    triggerHaptic("selection");
-                    setActiveFilter(f.id);
-                  }}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-
           {/* Card Templates List */}
           <div className="add-card-template-list">
             {filteredProviders.length ? (
@@ -9699,21 +9880,6 @@ function AddCardSheet({
       {/* ──── Step 2: Form & Live Mirror Preview ("Add Card") ──── */}
       {step === "customize" && (
         <div className="add-card-customize-flow">
-          <div className="add-card-header-bar">
-            <button
-              type="button"
-              className="add-card-back-btn"
-              onClick={() => setStep("catalog")}
-              aria-label="Back to card selection"
-            >
-              ‹
-            </button>
-            <h3 id="sheet-title" className="add-card-title">
-              Add Card
-            </h3>
-            <span className="add-card-header-spacer" aria-hidden="true" />
-          </div>
-
           {/* Real-time Dynamic Card Preview */}
           <div className="add-card-live-preview-wrap">
             <WalletCard
@@ -10554,58 +10720,63 @@ function CardOptionsSheet({
   };
 
   return (
-    <Sheet onClose={onClose}>
+    <Sheet
+      onClose={onClose}
+      header={
+        <>
+          {/* Top Header */}
+          <div className="card-options-sheet-header">
+            <div className="card-options-header-text">
+              <h3 id="sheet-title">Card Options</h3>
+              <span className="card-options-subhead">
+                Manage and customize your cards
+              </span>
+            </div>
+          </div>
+
+          {/* Card Selector Pills Track */}
+          <div className="card-options-switcher-wrap">
+            <div className="card-options-switcher-track">
+              {cards.map((c) => {
+                const isCurrent = c.id === selectedId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`card-options-pill ${isCurrent ? "is-selected" : ""}`}
+                    onClick={() => {
+                      triggerHaptic("selection");
+                      setSelectedId(c.id);
+                      onSelectCard?.(c.id);
+                    }}
+                  >
+                    <span
+                      className="card-options-pill-dot"
+                      style={{ background: c.color || "#2563eb" }}
+                    />
+                    <span className="card-options-pill-name">
+                      {c.name}
+                      {c.isPrimary ? " ★" : ""}
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className="card-options-pill is-add-pill"
+                onClick={() => {
+                  triggerHaptic("light");
+                  onAddCardClick?.();
+                }}
+              >
+                + Add Card
+              </button>
+            </div>
+          </div>
+        </>
+      }
+    >
       <div className="card-options-sheet-container">
-        {/* Top Header */}
-        <div className="card-options-sheet-header">
-          <div className="card-options-header-text">
-            <h3 id="sheet-title">Card Options</h3>
-            <span className="card-options-subhead">
-              Manage and customize your cards
-            </span>
-          </div>
-        </div>
-
-        {/* Card Selector Pills Track */}
-        <div className="card-options-switcher-wrap">
-          <div className="card-options-switcher-track">
-            {cards.map((c) => {
-              const isCurrent = c.id === selectedId;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`card-options-pill ${isCurrent ? "is-selected" : ""}`}
-                  onClick={() => {
-                    triggerHaptic("selection");
-                    setSelectedId(c.id);
-                    onSelectCard?.(c.id);
-                  }}
-                >
-                  <span
-                    className="card-options-pill-dot"
-                    style={{ background: c.color || "#2563eb" }}
-                  />
-                  <span className="card-options-pill-name">
-                    {c.name}
-                    {c.isPrimary ? " ★" : ""}
-                  </span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              className="card-options-pill is-add-pill"
-              onClick={() => {
-                triggerHaptic("light");
-                onAddCardClick?.();
-              }}
-            >
-              + Add Card
-            </button>
-          </div>
-        </div>
-
         {/* Hero Card & Quick Actions Bar - Perfectly Aligned & Compact */}
         <div className="card-options-card-hero">
           {previewCard && (
@@ -12821,19 +12992,22 @@ function SecuritySheet({ onClose, onBack, onLockNow }) {
   };
 
   return (
-    <Sheet onClose={onClose}>
-      <div className="security-sheet-header">
-        <button
-          type="button"
-          className="security-sheet-back-btn"
-          aria-label={step === "overview" ? "Back to settings" : "Back"}
-          onClick={handleBack}
-        >
-          <Icon n="l" />
-        </button>
-        <h3 id="sheet-title">Security &amp; App Lock</h3>
-      </div>
-
+    <Sheet
+      onClose={onClose}
+      header={
+        <div className="security-sheet-header">
+          <button
+            type="button"
+            className="security-sheet-back-btn"
+            aria-label={step === "overview" ? "Back to settings" : "Back"}
+            onClick={handleBack}
+          >
+            <Icon n="l" />
+          </button>
+          <h3 id="sheet-title">Security &amp; App Lock</h3>
+        </div>
+      }
+    >
       {step === "overview" && (
         <div className="security-sheet-content">
           <div className="mfs-settings-section">

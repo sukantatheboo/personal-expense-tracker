@@ -4475,10 +4475,42 @@ a:active,
   user-select: none;
   -webkit-user-select: none;
 }
+.mobile-prototype .sheet-header {
+  position: relative;
+  z-index: 8;
+  flex: 0 0 auto;
+  padding: 2px 18px 10px;
+  background-color: var(--sheet-surface, #ffffff) !important;
+  border-bottom: 1px solid transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-x;
+  cursor: grab;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.mobile-prototype .sh[data-content-scrolled="true"] .sheet-header {
+  border-bottom-color: color-mix(in srgb, var(--line) 80%, transparent);
+  box-shadow: 0 8px 18px rgb(20 35 26 / 6%);
+}
+.mobile-prototype .sheet-header > h3 {
+  margin: 0 0 4px;
+  touch-action: none;
+}
+.mobile-prototype .sheet-header > h3:last-child {
+  margin-bottom: 0;
+}
+.mobile-prototype .sheet-header > .hint {
+  margin: 0;
+  touch-action: none;
+}
+.mobile-prototype .sheet-header .sheet-mode-seg {
+  margin: 8px 0 2px;
+}
 .mobile-prototype .sheet-content {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: 85dvh;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
@@ -4488,6 +4520,13 @@ a:active,
   scroll-padding-block: 0 28px;
   padding: 0 18px calc(28px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   background-color: var(--sheet-surface, #ffffff) !important;
+}
+.mobile-prototype .sh.has-sheet-header .sheet-content {
+  padding-top: 6px;
+}
+.mobile-prototype .sh.has-sheet-actions .sheet-content {
+  padding-bottom: calc(var(--sheet-actions-h, 84px) + 24px);
+  scroll-padding-block: 0 calc(var(--sheet-actions-h, 84px) + 24px);
 }
 .mobile-prototype .sheet-content::-webkit-scrollbar {
   display: none;
@@ -4505,6 +4544,7 @@ a:active,
   cursor: grab;
 }
 .mobile-prototype .sh[data-dragging="true"] .sheet-drag-zone,
+.mobile-prototype .sh[data-dragging="true"] .sheet-header,
 .mobile-prototype .sh[data-dragging="true"] .sheet-content > h3:first-child,
 .mobile-prototype .sh[data-dragging="true"] .security-sheet-header {
   cursor: grabbing;
@@ -4541,23 +4581,100 @@ a:active,
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin: 0;
-  padding: 12px 20px calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
-  border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-  background-color: var(--sheet-surface, #ffffff) !important;
-  box-shadow: 0 -10px 20px rgb(20 35 26 / 6%);
+  padding: 0 20px calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  border-top: 0;
+  background: transparent !important;
+  box-shadow: none;
+  pointer-events: none;
+}
+.mobile-prototype .sheet-actions::before {
+  content: "";
+  position: absolute;
+  inset: 16px 0 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sheet-surface, #fbfaf6) 0%, transparent) 0px,
+    color-mix(in srgb, var(--sheet-surface, #fbfaf6) 76%, transparent) 28px,
+    color-mix(in srgb, var(--sheet-surface, #fbfaf6) 95%, transparent) 44px,
+    var(--sheet-surface, #fbfaf6) 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0px,
+    #000 30px,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0px,
+    #000 30px,
+    #000 100%
+  );
+}
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .mobile-prototype .sheet-actions::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--sheet-surface, #fbfaf6) 0%, transparent) 0px,
+      color-mix(in srgb, var(--sheet-surface, #fbfaf6) 92%, transparent) 30px,
+      var(--sheet-surface, #fbfaf6) 100%
+    );
+  }
+}
+.mobile-prototype .sh.has-sheet-actions .sheet-actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 180ms ease;
+  will-change: transform;
+}
+.mobile-prototype .sh.has-sheet-actions .sheet-actions[data-scroll-hidden="true"] {
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(0, calc(100% + 16px), 0);
 }
 .mobile-prototype .sheet-actions.is-paired {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .mobile-prototype .sheet-actions .btn {
   min-width: 0;
-  min-height: 48px;
+  min-height: 50px;
   margin: 0;
-  padding: 14px 10px;
+  padding: 14px 12px;
   font-size: 15px;
+  border-radius: 999px;
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 20%),
+    0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.mobile-prototype .sheet-actions:not([data-scroll-hidden="true"]) .btn:not(:disabled):not([aria-disabled="true"]) {
+  pointer-events: auto;
+}
+.mobile-prototype .sheet-actions .btn.del {
+  background: color-mix(in srgb, var(--bad) 15%, color-mix(in srgb, var(--sheet-surface, #fbfaf6) 88%, transparent));
+  border: 1px solid color-mix(in srgb, var(--bad) 20%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 24%),
+    0 6px 18px rgba(0, 0, 0, 0.1);
+}
+.mobile-prototype .sheet-actions[data-scroll-hidden="true"] .btn {
+  pointer-events: none;
 }
 .mobile-prototype .sheet-actions.is-paired .btn {
-  padding: 12px 6px;
+  padding: 12px 10px;
   font-size: 13px;
 }
 .mobile-prototype .sh h3 {
@@ -4870,6 +4987,12 @@ a:active,
   }
   .mobile-prototype .dock[data-scroll-hidden="true"] {
     transition-duration: 0.01ms;
+  }
+  .mobile-prototype .sh.has-sheet-actions .sheet-actions {
+    transition: opacity 150ms ease;
+  }
+  .mobile-prototype .sh.has-sheet-actions .sheet-actions[data-scroll-hidden="true"] {
+    transform: none;
   }
   .mobile-prototype .dock[data-keyboard-open="true"],
   .mobile-prototype .dock[data-hidden="true"] {
@@ -8016,6 +8139,21 @@ a:active,
   max-width: 440px;
   margin: 0 auto;
 }
+.mobile-prototype .add-card-sheet-header-inner {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.mobile-prototype .sheet-header .add-card-header-bar {
+  touch-action: none;
+}
+.mobile-prototype .sheet-header .add-card-header-bar:last-child {
+  margin-bottom: 0;
+}
+.mobile-prototype .sheet-header .add-card-filter-track {
+  margin: 4px 0 2px;
+  touch-action: pan-x;
+}
 .mobile-prototype .add-card-header-bar {
   display: flex;
   align-items: center;
@@ -9274,6 +9412,7 @@ a:active,
   max-width: 340px;
   margin-left: auto;
   margin-right: auto;
+  touch-action: none;
 }
 .mobile-prototype .card-options-header-text h3 {
   margin: 0;
@@ -9295,6 +9434,10 @@ a:active,
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+.mobile-prototype .sheet-header .card-options-switcher-wrap {
+  margin-bottom: 2px;
 }
 .mobile-prototype .card-options-switcher-wrap::-webkit-scrollbar {
   display: none;
@@ -9875,15 +10018,14 @@ html[data-theme="dark"]
 
 /* ───────────── Security & Privacy Settings Sheet ───────────── */
 .mobile-prototype .security-sheet-header {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 3;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 4px 0 12px;
-  margin-bottom: 8px;
-  background: var(--card);
+  padding: 0;
+  margin-bottom: 0;
+  background: transparent;
   user-select: none;
   -webkit-user-select: none;
   cursor: grab;
@@ -11087,21 +11229,43 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 }
 
 :root[data-theme="dark"] .mobile-prototype .sheet-drag-zone,
+:root[data-theme="dark"] .mobile-prototype .sheet-header,
 :root[data-theme="dark"] .mobile-prototype .sheet-content,
 :root[data-theme="dark"] .mobile-prototype .sheet-content > h3:first-child,
 :root[data-theme="dark"] .mobile-prototype .security-sheet-header,
-:root[data-theme="dark"] .mobile-prototype .sheet-actions,
 .mobile-prototype[data-theme="dark"] .sheet-drag-zone,
+.mobile-prototype[data-theme="dark"] .sheet-header,
 .mobile-prototype[data-theme="dark"] .sheet-content,
 .mobile-prototype[data-theme="dark"] .sheet-content > h3:first-child,
 .mobile-prototype[data-theme="dark"] .security-sheet-header,
-.mobile-prototype[data-theme="dark"] .sheet-actions,
 .mobile-prototype.dark .sheet-drag-zone,
+.mobile-prototype.dark .sheet-header,
 .mobile-prototype.dark .sheet-content,
 .mobile-prototype.dark .sheet-content > h3:first-child,
-.mobile-prototype.dark .security-sheet-header,
-.mobile-prototype.dark .sheet-actions {
+.mobile-prototype.dark .security-sheet-header {
   background-color: #121214 !important;
+}
+:root[data-theme="dark"] .mobile-prototype .sheet-actions .btn:not(.alt):not(.del),
+.mobile-prototype[data-theme="dark"] .sheet-actions .btn:not(.alt):not(.del),
+.mobile-prototype.dark .sheet-actions .btn:not(.alt):not(.del) {
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.48);
+}
+:root[data-theme="dark"] .mobile-prototype .sheet-actions .btn.del,
+.mobile-prototype[data-theme="dark"] .sheet-actions .btn.del,
+.mobile-prototype.dark .sheet-actions .btn.del {
+  background: color-mix(in srgb, var(--bad) 20%, rgba(22, 23, 28, 0.88));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+}
+:root[data-theme="dark"] .mobile-prototype .sheet-header .security-sheet-header,
+.mobile-prototype[data-theme="dark"] .sheet-header .security-sheet-header,
+.mobile-prototype.dark .sheet-header .security-sheet-header {
+  background-color: transparent !important;
+}
+:root[data-theme="dark"] .mobile-prototype .sh[data-content-scrolled="true"] .sheet-header,
+.mobile-prototype[data-theme="dark"] .sh[data-content-scrolled="true"] .sheet-header,
+.mobile-prototype.dark .sh[data-content-scrolled="true"] .sheet-header {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
 }
 
 :root[data-theme="dark"] .mobile-prototype .confirm-modal-box,

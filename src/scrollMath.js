@@ -66,7 +66,67 @@ export const DOCK_SCROLL_DEFAULTS = {
   showThreshold: 12,
   topPinThreshold: 24,
   bottomPinThreshold: 24,
+  idleRevealMs: 500,
 };
+
+/**
+ * Coordinates scroll-idle auto-reveal for dock / sheet-action bars:
+ * keeps the bar hidden while actively scrolling or holding a touch,
+ * then reveals it after `idleMs` of scroll inactivity.
+ */
+export function createDockRevealController({
+  onReveal,
+  idleMs = DOCK_SCROLL_DEFAULTS.idleRevealMs,
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = (id) => clearTimeout(id),
+} = {}) {
+  let timerId = null;
+  let hidden = false;
+  let touching = false;
+  let disposed = false;
+
+  const cancel = () => {
+    if (timerId !== null) {
+      clearTimer(timerId);
+      timerId = null;
+    }
+  };
+
+  const schedule = () => {
+    cancel();
+    if (disposed || !hidden || touching) return;
+    timerId = setTimer(() => {
+      timerId = null;
+      if (disposed || !hidden || touching) return;
+      hidden = false;
+      onReveal?.();
+    }, idleMs);
+  };
+
+  return {
+    notifyScroll(nextHidden) {
+      hidden = Boolean(nextHidden);
+      cancel();
+      if (hidden && !touching) {
+        schedule();
+      }
+    },
+    notifyTouchStart() {
+      touching = true;
+      cancel();
+    },
+    notifyTouchEnd() {
+      touching = false;
+      if (hidden) {
+        schedule();
+      }
+    },
+    dispose() {
+      disposed = true;
+      cancel();
+    },
+  };
+}
 
 export function createDockScrollState(initialScrollTop = 0) {
   return {

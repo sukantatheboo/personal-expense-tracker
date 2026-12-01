@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import { defineConfig } from "vite";
 
 function resolveGitCommit() {
@@ -76,6 +76,49 @@ const versionManifest = createVersionManifest();
 const { buildId, version: pkgVersion, commit: gitCommit, builtAt } =
   versionManifest;
 
+function walkAssetPaths(dirPath, prefix = "assets") {
+  if (!existsSync(dirPath)) return [];
+  const entries = readdirSync(dirPath, { withFileTypes: true });
+  const results = [];
+  for (const entry of entries) {
+    const relPath = posix.join(prefix, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkAssetPaths(resolve(dirPath, entry.name), relPath));
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    if (entry.name.endsWith(".map")) continue;
+    // Keep only Latin Manrope font subsets to avoid precaching unused script glyphs.
+    if (
+      entry.name.startsWith("manrope-") &&
+      entry.name.endsWith(".woff2") &&
+      !entry.name.startsWith("manrope-latin")
+    ) {
+      continue;
+    }
+    results.push(relPath);
+  }
+  return results;
+}
+
+/**
+ * Collects all built shell and lazy-loaded assets (JS, CSS, images, Latin fonts)
+ * so the service worker precaches dynamic chunks before offline visits.
+ */
+export function collectPrecacheAssets(resolvedOutDir) {
+  const indexAssets = [];
+  const indexHtmlPath = resolve(resolvedOutDir, "index.html");
+  if (existsSync(indexHtmlPath)) {
+    const html = readFileSync(indexHtmlPath, "utf8");
+    const matches = html.matchAll(
+      /(?:src|href)=["'](?:\.\/|\/personal-expense-tracker\/|\/)?(assets\/[^"'?#]+)["']/g,
+    );
+    indexAssets.push(...Array.from(matches, (m) => m[1]).filter(Boolean));
+  }
+  const builtAssets = walkAssetPaths(resolve(resolvedOutDir, "assets"));
+  return [...new Set([...indexAssets, ...builtAssets])].sort();
+}
+
 function spendBuildVersionPlugin() {
   let outDir = "dist";
   return {
@@ -110,25 +153,7 @@ function spendBuildVersionPlugin() {
         if (existsSync(swPath)) {
           let precacheAssets = [];
           try {
-            const indexHtmlPath = resolve(resolvedOutDir, "index.html");
-            if (existsSync(indexHtmlPath)) {
-              const html = readFileSync(indexHtmlPath, "utf8");
-              const matches = html.matchAll(
-                /(?:src|href)=["'](?:\.\/|\/personal-expense-tracker\/|\/)?(assets\/[^"'?#]+)["']/g,
-              );
-              const assetsDir = resolve(resolvedOutDir, "assets");
-              const fontAssets = existsSync(assetsDir)
-                ? readdirSync(assetsDir)
-                    .filter((f) => f.startsWith("manrope-latin") && f.endsWith(".woff2"))
-                    .map((f) => `assets/${f}`)
-                : [];
-              precacheAssets = [
-                ...new Set([
-                  ...Array.from(matches, (m) => m[1]).filter(Boolean),
-                  ...fontAssets,
-                ]),
-              ];
-            }
+            precacheAssets = collectPrecacheAssets(resolvedOutDir);
           } catch {
             precacheAssets = [];
           }
