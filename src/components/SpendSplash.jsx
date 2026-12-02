@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { setChrome } from "../chrome.js";
 import "./SpendSplash.css";
 
 /**
@@ -33,46 +34,14 @@ function alreadySeen(once, key) {
   }
 }
 
-const SPLASH_BG = "#161d2b";
-
-function setThemeColorMeta(color) {
-  if (typeof document === "undefined") return;
-  document
-    .querySelectorAll('meta[name="theme-color"]')
-    .forEach((meta) => meta.remove());
-  const meta = document.createElement("meta");
-  meta.name = "theme-color";
-  meta.content = color;
-  document.head.appendChild(meta);
-}
-
-function applySplashChrome() {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  root.dataset.splashActive = "1";
-  root.style.colorScheme = "dark";
-  root.style.backgroundColor = SPLASH_BG;
-  if (document.body) {
-    document.body.style.backgroundColor = SPLASH_BG;
+function resolvePostSplashScreen() {
+  if (typeof document === "undefined") return "home";
+  if (document.documentElement.dataset.activeAppScreen) {
+    return document.documentElement.dataset.activeAppScreen;
   }
-}
-
-function syncThemeColorMeta() {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  delete root.dataset.splashActive;
-  const isDark = root.dataset.theme === "dark";
-  const pageBg = isDark ? "#08080c" : "#f4f3ee";
-  const isLocked = Boolean(
-    document.querySelector(".mobile-prototype.is-locked-screen"),
-  );
-  const chromeColor = isLocked ? pageBg : isDark ? "#171923" : "#f9f9f7";
-  root.style.colorScheme = isDark ? "dark" : "light";
-  root.style.backgroundColor = pageBg;
-  if (document.body) {
-    document.body.style.backgroundColor = pageBg;
-  }
-  setThemeColorMeta(chromeColor);
+  return document.querySelector(".mobile-prototype.is-locked-screen")
+    ? "lock"
+    : "home";
 }
 
 function handoffStaticSplash() {
@@ -105,12 +74,12 @@ export default function SpendSplash({
 
   const [skip] = useState(() => alreadySeen(once, storageKey));
 
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     ensureAppFontsLoaded();
     if (!skip || firedSkip.current) return;
     firedSkip.current = true;
     handoffStaticSplash();
-    syncThemeColorMeta();
+    setChrome(resolvePostSplashScreen());
     document.dispatchEvent(new CustomEvent("spend:splash-done"));
     live.current.onDone?.();
   }, [skip]);
@@ -128,9 +97,10 @@ export default function SpendSplash({
 
     handoffStaticSplash();
     ensureAppFontsLoaded();
-    applySplashChrome();
+    setChrome("splash");
 
     const stage = root.querySelector(".sp-stage");
+    const lockup = root.querySelector(".sp-lockup");
     const reduce = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -151,15 +121,11 @@ export default function SpendSplash({
     let holdTimer;
     const exitAnims = [];
 
-    const restoreBg = () => {
-      syncThemeColorMeta();
-    };
-
     const finish = () => {
       if (finished) return;
       finished = true;
       root.hidden = true;
-      restoreBg();
+      setChrome(resolvePostSplashScreen());
       clock = null;
       releaseAt = null;
       try {
@@ -176,27 +142,28 @@ export default function SpendSplash({
       const since = Math.max(0, sinceStart() - releaseAt);
       const d = reduce ? T.reduceExit : T.exit;
       root.style.pointerEvents = "none";
-
-      if (!reduce && stage) {
-        const sAnim = stage.animate(
-          [
-            { transform: "scale3d(1,1,1)" },
-            { transform: "scale3d(.94,.94,1)" },
-          ],
-          { duration: d, easing: EASE_EXIT, fill: "both" },
-        );
-        if (since > 0) sAnim.currentTime = since;
-        exitAnims.push(sAnim);
+      if (stage) {
+        stage.classList.add("is-exiting");
       }
 
-      const fade = root.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: d,
-        easing: EASE_EXIT,
-        fill: "both",
-      });
-      if (since > 0) fade.currentTime = since;
-      exitAnims.push(fade);
-      fade.onfinish = finish;
+      // Fade and scale ONLY the splash content — never the #161d2b background.
+      const fadeTarget = lockup || stage;
+      if (fadeTarget) {
+        const keyframes = reduce
+          ? [{ opacity: 1 }, { opacity: 0 }]
+          : [
+              { opacity: 1, transform: "scale3d(1,1,1)" },
+              { opacity: 0, transform: "scale3d(.94,.94,1)" },
+            ];
+        const cAnim = fadeTarget.animate(keyframes, {
+          duration: d,
+          easing: EASE_EXIT,
+          fill: "both",
+        });
+        if (since > 0) cAnim.currentTime = since;
+        exitAnims.push(cAnim);
+        cAnim.onfinish = finish;
+      }
       window.setTimeout(finish, Math.max(0, d - since) + 50);
     };
 
@@ -264,7 +231,6 @@ export default function SpendSplash({
     return () => {
       alive = false;
       releaseFnRef.current = null;
-      restoreBg();
       lastCleanup = performance.now();
       clearTimeout(holdTimer);
       unlisten();

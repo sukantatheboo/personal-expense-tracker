@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { App as CapacitorApp } from "@capacitor/app";
+import { setChrome } from "../chrome.js";
 import "./WelcomeFlow.css";
 
 const SLIDE_COUNT = 4;
@@ -128,53 +129,19 @@ export default function WelcomeFlow({ onDone, theme, exiting = false }) {
   }, [isExiting]);
 
   useLayoutEffect(() => {
-    const setThemeColorMeta = (color) => {
-      if (typeof document === "undefined") return;
-      document
-        .querySelectorAll('meta[name="theme-color"]')
-        .forEach((meta) => meta.remove());
-      const meta = document.createElement("meta");
-      meta.name = "theme-color";
-      meta.content = color;
-      document.head.appendChild(meta);
-    };
-
-    const restoreAppChrome = () => {
-      if (typeof document === "undefined") return;
-      const root = document.documentElement;
-      delete root.dataset.splashActive;
-      const isDark = root.dataset.theme === "dark";
-      const pageBg = isDark ? "#08080c" : "#f4f3ee";
-      const isLocked = Boolean(
-        document.querySelector(".mobile-prototype.is-locked-screen"),
-      );
-      const chromeColor = isLocked ? pageBg : isDark ? "#171923" : "#f9f9f7";
-      root.style.colorScheme = isDark ? "dark" : "light";
-      root.style.backgroundColor = pageBg;
-      if (document.body) {
-        document.body.style.backgroundColor = pageBg;
-      }
-      setThemeColorMeta(chromeColor);
-    };
-
     if (typeof document !== "undefined") {
       document.getElementById("initial-splash")?.remove();
     }
     if (exiting || finishedRef.current) {
-      restoreAppChrome();
+      const target =
+        (typeof document !== "undefined" &&
+          document.documentElement.dataset.activeAppScreen) ||
+        "home";
+      setChrome(target);
       return undefined;
     }
 
-    if (typeof document !== "undefined") {
-      const root = document.documentElement;
-      root.dataset.splashActive = "1";
-      root.style.colorScheme = "dark";
-      root.style.backgroundColor = "#161d2b";
-      if (document.body) {
-        document.body.style.backgroundColor = "#161d2b";
-      }
-      setThemeColorMeta("#161d2b");
-    }
+    setChrome("splash");
 
     const reducedMotion =
       typeof window !== "undefined" &&
@@ -190,7 +157,7 @@ export default function WelcomeFlow({ onDone, theme, exiting = false }) {
     const splashTimer = window.setTimeout(() => {
       splashGoneRef.current = true;
       setSplashGone(true);
-      restoreAppChrome();
+      setChrome("welcome");
       if (reducedMotion) {
         setSlidesReady(true);
       } else {
@@ -203,7 +170,6 @@ export default function WelcomeFlow({ onDone, theme, exiting = false }) {
     return () => {
       window.clearTimeout(splashTimer);
       if (slideTimer) window.clearTimeout(slideTimer);
-      restoreAppChrome();
     };
   }, [exiting]);
 

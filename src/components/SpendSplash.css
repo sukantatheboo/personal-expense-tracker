@@ -9,12 +9,11 @@
   color-scheme: dark;
 
   position: fixed;
-  inset: -4px;
+  inset: 0;
   z-index: 2147483000;
   width: auto;
   height: auto;
-  min-height: 100%;
-  box-shadow: 0 0 0 4px var(--sp-bg);
+  min-height: 100dvh;
   background: var(--sp-bg);
   font-family: var(
     --sp-font,
@@ -56,6 +55,11 @@
   );
   opacity: 0;
   pointer-events: none;
+}
+
+.sp-stage.is-exiting::before {
+  opacity: 0 !important;
+  transition: opacity 0.25s ease;
 }
 
 .sp-lockup {

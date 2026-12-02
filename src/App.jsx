@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { refreshChrome } from "./chrome.js";
 import SpendSplash from "./components/SpendSplash.jsx";
 import WelcomeFlow from "./components/WelcomeFlow.jsx";
 import {
@@ -2160,42 +2161,16 @@ export default function App() {
     return undefined;
   }, []);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme;
+  useLayoutEffect(() => {
     document.documentElement.dataset.themeMode = theme;
-    if (
-      ready &&
-      !sessionResolving &&
-      document.documentElement.dataset.splashActive !== "1"
-    ) {
-      const pageBg = resolvedTheme === "dark" ? "#08080c" : "#f4f3ee";
-      const isLockScreenVisible = Boolean(
-        document.querySelector(".mobile-prototype.is-locked-screen"),
-      );
-      const browserChromeColor = isLockScreenVisible
-        ? pageBg
-        : resolvedTheme === "dark"
-          ? "#171923"
-          : "#f9f9f7";
-      document.documentElement.style.colorScheme = resolvedTheme;
-      document.documentElement.style.backgroundColor = pageBg;
-      if (document.body) {
-        document.body.style.backgroundColor = pageBg;
-      }
-      document
-        .querySelectorAll('meta[name="theme-color"]')
-        .forEach((meta) => meta.remove());
-      const themeMeta = document.createElement("meta");
-      themeMeta.name = "theme-color";
-      themeMeta.content = browserChromeColor;
-      document.head.appendChild(themeMeta);
-    }
+    document.documentElement.dataset.theme = resolvedTheme;
+    refreshChrome();
     try {
       localStorage.setItem(STORAGE_KEYS.theme, theme);
     } catch {
       // Keep the selected theme for this visit when storage is unavailable.
     }
-  }, [theme, resolvedTheme, ready, sessionResolving]);
+  }, [theme, resolvedTheme]);
 
   useEffect(() => {
     if (!isHydratedRef.current) return;
@@ -6067,10 +6042,12 @@ export default function App() {
   }
 
   const ActivePrototype = resolvedMobilePrototype || MobilePrototype;
+  const splashOverlayActive = sessionResolving || (!ready && !showWelcomeOverlay);
+  const chromeSuspended = splashOverlayActive || shouldShowWelcome;
 
   return (
     <>
-      {(sessionResolving || (!ready && !showWelcomeOverlay)) && (
+      {splashOverlayActive && (
         <SpendSplash
           canExit={!sessionResolving && prototypeMounted}
           onDone={() => setReady(true)}
@@ -6088,6 +6065,7 @@ export default function App() {
           <PrototypeMountSignal onMounted={handlePrototypeMounted} />
           <ActivePrototype
             S={mobilePrototypeData}
+            chromeSuspended={chromeSuspended}
             onUnlock={handleAppUnlock}
             onResetPin={handleResetForgottenPin}
             onShift={addMonth}

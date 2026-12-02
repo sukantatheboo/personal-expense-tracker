@@ -90,6 +90,7 @@ import {
 import SpendLogin from "./components/SpendLogin.jsx";
 import SegmentedControl from "./components/SegmentedControl.jsx";
 import MonthEndBanner from "./components/MonthEndBanner.jsx";
+import { setChrome } from "./chrome.js";
 
 // Dynamic runtime platform detection (Capacitor native shell + mobile browser / DevTools emulation)
 function detectMobilePlatform() {
@@ -13570,6 +13571,7 @@ export default function MobilePrototype({
   updateCheckStatus = "",
   onCheckForUpdates,
   onOpenUpdateModal,
+  chromeSuspended = false,
 }) {
   const [tab, setTab] = useState("home");
   const rawCards = Array.isArray(S.cards) ? S.cards : [];
@@ -14001,41 +14003,33 @@ export default function MobilePrototype({
   }, [S?.theme, S?.themeMode, systemDark]);
 
   const [platform, setPlatform] = useState(() => detectMobilePlatform());
+  const activeScreen = isAppLocked
+    ? "lock"
+    : appSettingsOpen || profileSettingsOpen
+      ? "settings"
+      : tab || "home";
 
   useLayoutEffect(() => {
-    const syncChrome = () => {
-      const rootEl = document.documentElement;
-      rootEl.dataset.theme = resolvedTheme;
-      rootEl.setAttribute("data-theme", resolvedTheme);
-      if (rootEl.dataset.splashActive !== "1") {
-        rootEl.style.colorScheme = resolvedTheme;
-        const pageBg = resolvedTheme === "dark" ? "#08080c" : "#f4f3ee";
-        const chromeColor = isAppLocked
-          ? pageBg
-          : resolvedTheme === "dark"
-            ? "#171923"
-            : "#f9f9f7";
-        rootEl.style.backgroundColor = pageBg;
-        document.body.style.backgroundColor = pageBg;
-        document
-          .querySelectorAll('meta[name="theme-color"]')
-          .forEach((meta) => meta.remove());
-        const themeMeta = document.createElement("meta");
-        themeMeta.name = "theme-color";
-        themeMeta.content = chromeColor;
-        document.head.appendChild(themeMeta);
+    const rootEl = document.documentElement;
+    const modeToSave = S?.themeMode || "auto";
+    rootEl.dataset.themeMode = modeToSave;
+    rootEl.dataset.theme = resolvedTheme;
+    rootEl.dataset.activeAppScreen = activeScreen;
+
+    const syncAppChrome = () => {
+      if (!chromeSuspended) {
+        setChrome(activeScreen);
       }
     };
-    syncChrome();
-    document.addEventListener("spend:splash-done", syncChrome);
+    syncAppChrome();
+    document.addEventListener("spend:splash-done", syncAppChrome);
     try {
-      const modeToSave = S?.themeMode || S?.theme || resolvedTheme;
       localStorage.setItem("spend-theme-v1", modeToSave);
     } catch {}
     return () => {
-      document.removeEventListener("spend:splash-done", syncChrome);
+      document.removeEventListener("spend:splash-done", syncAppChrome);
     };
-  }, [resolvedTheme, isAppLocked, S?.theme, S?.themeMode]);
+  }, [resolvedTheme, activeScreen, chromeSuspended, S?.themeMode]);
 
   // Dynamically sync iOS / Android platform attribute & ensure viewport meta allows accessibility zoom
   useLayoutEffect(() => {
@@ -14099,7 +14093,14 @@ export default function MobilePrototype({
       }
 
       if (urlChanged) {
-        const cleanUrl = window.location.pathname + window.location.hash;
+        const preserved = new URLSearchParams();
+        const debugChrome = params.get("debugChrome");
+        if (debugChrome) preserved.set("debugChrome", debugChrome);
+        const search = preserved.toString();
+        const cleanUrl =
+          window.location.pathname +
+          (search ? `?${search}` : "") +
+          window.location.hash;
         window.history.replaceState({}, "", cleanUrl);
       }
     };

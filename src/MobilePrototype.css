@@ -1,7 +1,8 @@
 /* Manrope Variable is bundled locally via @fontsource-variable/manrope in src/main.jsx */
 
 :root {
-  color-scheme: light;
+  --chrome-bg: #161d2b;
+  color-scheme: light dark;
   --page-bg: #f4f3ee;
   --card: #ffffff;
   --ink: #18201b;
@@ -14,6 +15,22 @@
   --danger: #c0483a;
   --icon-ink: #27305e;
   --icon-inner-ink: #27305e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg: #08080c;
+    --card: #12131a;
+    --ink: #f4f5f8;
+    --muted: #8a8f9e;
+    --label: #c8ccd8;
+    --line: #222430;
+    --field: #0d0e14;
+    --green: #f4f5f8;
+    --button-ink: #08080c;
+    --danger: #f87171;
+    --icon-ink: #f4f5f8;
+    --icon-inner-ink: #161822;
+  }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -37,28 +54,23 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--page-bg);
+  background: var(--chrome-bg);
+  min-height: 100dvh;
   overscroll-behavior: none;
   overflow-x: hidden;
   scrollbar-width: none;
   touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
   display: none;
 }
 html {
-  height: 100%;
-  min-height: 100%;
-  background: var(--page-bg);
-  -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
-  overscroll-behavior: none;
 }
 body {
-  height: 100%;
-  min-height: 100%;
-  background: var(--page-bg);
   color: var(--ink);
   font-family:
     "Manrope Variable",
@@ -76,9 +88,8 @@ body {
   -webkit-touch-callout: none;
 }
 #root {
-  height: 100%;
-  min-height: 100%;
-  background: var(--page-bg);
+  min-height: 100dvh;
+  background: transparent;
   touch-action: pan-x pan-y;
 }
 button,
@@ -920,6 +931,7 @@ a:active,
   --icon-inner-ink: #27305e;
   --shadow: 0 8px 24px rgb(0 0 0 / 6%);
   --dock-surface: #ffffff;
+  --nav-bg: var(--dock-surface);
   --dock-border: rgba(0, 0, 0, 0.08);
   --dock-ink: #111827;
   --dock-muted: #828e88;
@@ -954,6 +966,7 @@ a:active,
     --icon-inner-ink: #161822;
     --shadow: 0 12px 32px rgb(0 0 0 / 48%);
     --dock-surface: #181a24;
+    --nav-bg: var(--dock-surface);
     --dock-border: rgba(255, 255, 255, 0.1);
     --dock-ink: #f8fafc;
     --dock-muted: #7e8496;
@@ -989,6 +1002,7 @@ a:active,
   --icon-inner-ink: #161822;
   --shadow: 0 12px 32px rgb(0 0 0 / 48%);
   --dock-surface: #181a24;
+  --nav-bg: var(--dock-surface);
   --dock-border: rgba(255, 255, 255, 0.1);
   --dock-ink: #f8fafc;
   --dock-muted: #7e8496;
@@ -4121,14 +4135,16 @@ a:active,
   position: fixed;
   left: 0;
   right: 0;
-  bottom: -2px;
+  bottom: 0;
   max-width: 480px;
   margin: 0 auto;
   z-index: 40;
-  height: calc(var(--dock-h) + var(--safe-bottom) + 2px);
-  padding-bottom: calc(var(--safe-bottom) + 2px);
+  height: calc(var(--dock-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
   box-sizing: border-box;
   background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
   visibility: visible;
   transform: translate3d(0, 0, 0);
   transition:
@@ -4162,13 +4178,13 @@ a:active,
 /* Single-element frosted glass surface masked to the exact notched dock silhouette */
 .mobile-prototype .dock__surface {
   position: absolute;
-  inset: 0 0 -16px 0;
+  inset: 0;
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--dock-surface) 74%, transparent) 0%,
-    color-mix(in srgb, var(--dock-surface) 88%, transparent) 65%,
-    color-mix(in srgb, var(--dock-surface) 95%, transparent) 100%
+    color-mix(in srgb, var(--nav-bg, var(--dock-surface)) 74%, transparent) 0%,
+    color-mix(in srgb, var(--nav-bg, var(--dock-surface)) 88%, transparent) 65%,
+    color-mix(in srgb, var(--nav-bg, var(--dock-surface)) 96%, transparent) 100%
   );
   -webkit-backdrop-filter: blur(22px) saturate(180%);
   backdrop-filter: blur(22px) saturate(180%);
@@ -10000,7 +10016,7 @@ html[data-theme="dark"]
   inset: 0 !important;
   width: min(100%, 480px) !important;
   max-width: 480px !important;
-  height: 100dvh !important;
+  min-height: 100dvh;
   margin: 0 auto !important;
   transform: none !important;
   display: block;
@@ -12770,6 +12786,7 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 /* Bottom Tab Bar Safe Area Inset */
 .mobile-prototype .bottom-nav,
 .mobile-prototype .prototype-bottom-nav {
+  background: var(--nav-bg, var(--dock-surface));
   padding-bottom: var(--safe-bottom);
   height: calc(var(--nav-h, 68px) + var(--safe-bottom));
 }
@@ -13695,7 +13712,8 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 /* P2 #10: Android WebView Scroll & Tap Polish */
 html,
 body {
-  overscroll-behavior-y: contain;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 .mobile-prototype,
@@ -14508,8 +14526,8 @@ html[data-platform="android"] .mobile-prototype .plans-screen-shell {
 }
 
 html[data-platform="android"] .mobile-prototype .dock {
-  height: calc(var(--dock-h) + var(--safe-bottom) + 2px);
-  padding-bottom: calc(var(--safe-bottom) + 2px);
+  height: calc(var(--dock-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
 }
 
 html[data-platform="android"] .mobile-prototype .plans-scroll-spacer {

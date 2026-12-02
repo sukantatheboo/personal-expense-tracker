@@ -16,13 +16,19 @@
   --key: 64px;
   --shift: 72px;
   --top: max(88px, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 36px));
-  position: relative;
-  width: 100%;
-  height: 100%;
+  position: fixed;
+  inset: 0;
+  max-width: 480px;
+  margin: 0 auto;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg) !important;
   color: var(--ink);
   font-family: "Manrope Variable", "Manrope", system-ui, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   transition:
     background-color 0.2s ease,
     color 0.2s ease;
@@ -95,7 +101,8 @@ html[data-theme="dark"] .sl,
   top: var(--top);
   left: 50%;
   width: min(100%, 444px);
-  padding: 0 24px;
+  padding: 0 max(24px, env(safe-area-inset-right, 0px)) 0
+    max(24px, env(safe-area-inset-left, 0px));
   transform: translate(-50%, var(--shift));
   transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -375,7 +382,9 @@ html[data-theme="dark"] .sl,
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 20px 20px max(34px, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px));
+  padding: 20px max(20px, env(safe-area-inset-right, 0px))
+    max(34px, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px))
+    max(20px, env(safe-area-inset-left, 0px));
   background: var(--sheet-bg);
   border-radius: 28px 28px 0 0;
   box-shadow: var(--sheet-shadow);

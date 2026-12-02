@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getCategoryIcon } from "../categoryAssets.jsx";
+import { clearChromeOverride, setChromeOverride } from "../chrome.js";
 import { triggerHaptic } from "../haptics.js";
 import "./MonthEndBanner.css";
 
@@ -401,26 +402,17 @@ export default function MonthRecap({
   useEffect(() => {
     if (!active) return;
     const prevOverflow = document.body.style.overflow;
-    const prevBg = document.body.style.backgroundColor;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prevOverflow;
-      document.body.style.backgroundColor = prevBg;
-      const isDark = document.documentElement.dataset.theme === "dark";
-      const restoreColor = isDark ? "#08080c" : "#f4f3ee";
-      document
-        .querySelectorAll('meta[name="theme-color"]')
-        .forEach((meta) => meta.setAttribute("content", restoreColor));
+      clearChromeOverride();
     };
   }, [active]);
 
   useEffect(() => {
     if (!active) return;
     const slideColor = BG[i % BG.length];
-    document.body.style.backgroundColor = slideColor;
-    document
-      .querySelectorAll('meta[name="theme-color"]')
-      .forEach((meta) => meta.setAttribute("content", slideColor));
+    setChromeOverride(slideColor, "recap");
   }, [active, i]);
 
   useEffect(() => {

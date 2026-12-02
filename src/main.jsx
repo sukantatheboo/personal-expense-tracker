@@ -1,11 +1,14 @@
 // Early theme boot to synchronize data-theme before render (keep #161d2b splash chrome until splash exits)
 try {
   const savedTheme = localStorage.getItem("spend-theme-v1");
+  const mode =
+    savedTheme === "dark" || savedTheme === "light" ? savedTheme : "auto";
   const isDark =
-    savedTheme === "dark" ||
-    (savedTheme !== "light" &&
+    mode === "dark" ||
+    (mode !== "light" &&
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.themeMode = mode;
   document.documentElement.dataset.theme = isDark ? "dark" : "light";
 } catch {
   // ignore
@@ -15,7 +18,12 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/manrope";
 import App from "./App.jsx";
+import { mountChromeDebugOverlay } from "./chrome.js";
 import { flushStorageWriteQueues } from "./data.js";
+
+if (typeof window !== "undefined") {
+  mountChromeDebugOverlay();
+}
 
 const CURRENT_BUILD_ID =
   typeof __APP_BUILD_ID__ !== "undefined" ? __APP_BUILD_ID__ : "dev";
