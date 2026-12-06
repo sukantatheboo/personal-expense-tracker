@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#161d2b" />
+    <meta name="theme-color" content="#f4f3ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#08080c" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,8 +16,13 @@
     />
     <style id="spend-critical-splash-css">
       :root {
-        --chrome-bg: #161d2b;
+        --chrome-bg: #f4f3ee;
         color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --chrome-bg: #08080c;
+        }
       }
       html,
       body {
@@ -73,19 +79,14 @@
           var setBootChrome = function (screen) {
             var color = (TOKENS[screen] || TOKENS.splash)[scheme];
             var metas = document.querySelectorAll('meta[name="theme-color"]');
-            var m = metas[0];
-            for (var i = 1; i < metas.length; i++) metas[i].remove();
-            if (!m) {
-              m = document.createElement("meta");
-              m.name = "theme-color";
-              document.head.appendChild(m);
-            }
-            if (m.hasAttribute("media")) m.removeAttribute("media");
+            for (var i = 0; i < metas.length; i++) metas[i].remove();
+            var m = document.createElement("meta");
+            m.name = "theme-color";
             m.content = color;
+            document.head.appendChild(m);
             root.style.setProperty("--chrome-bg", color);
             root.dataset.screen = screen;
           };
-          setBootChrome("splash");
 
           var ua = (navigator && navigator.userAgent) || "";
           var plat =
@@ -109,6 +110,7 @@
                   : "web";
           root.dataset.platform = detectedPlatform;
           root.setAttribute("data-platform", detectedPlatform);
+          setBootChrome(detectedPlatform === "android" ? "home" : "splash");
         } catch (e) {}
       })();
     </script>

@@ -47,22 +47,20 @@ function applyChromeValues({ screen, color, scheme, doc }) {
   if (!doc?.documentElement) return color;
   const root = doc.documentElement;
   const metas = doc.querySelectorAll('meta[name="theme-color"]');
-  let meta = metas[0] || null;
-  for (let i = 1; i < metas.length; i += 1) {
-    metas[i].remove();
-  }
-  if (!meta && doc.head) {
-    meta = doc.createElement("meta");
-    meta.name = "theme-color";
-    doc.head.appendChild(meta);
-  }
-  if (meta) {
-    if (meta.hasAttribute("media")) {
-      meta.removeAttribute("media");
+  const firstMeta = metas[0] || null;
+  const alreadyMatches =
+    metas.length === 1 &&
+    firstMeta &&
+    !firstMeta.hasAttribute("media") &&
+    firstMeta.content === color;
+  if (!alreadyMatches && doc.head) {
+    for (let i = 0; i < metas.length; i += 1) {
+      metas[i].remove();
     }
-    if (meta.content !== color) {
-      meta.content = color;
-    }
+    const freshMeta = doc.createElement("meta");
+    freshMeta.name = "theme-color";
+    freshMeta.content = color;
+    doc.head.appendChild(freshMeta);
   }
 
   root.style.setProperty("--chrome-bg", color);
@@ -103,7 +101,10 @@ export function setChrome(screen, options = {}) {
   }
 
   const scheme = resolveChromeScheme(doc, mediaQuery);
-  const color = CHROME_TOKENS[normalizedScreen][scheme];
+  const isAndroid = doc?.documentElement?.dataset?.platform === "android";
+  const tokenScreen =
+    isAndroid && normalizedScreen === "splash" ? "home" : normalizedScreen;
+  const color = CHROME_TOKENS[tokenScreen][scheme];
   return applyChromeValues({
     screen: normalizedScreen,
     color,

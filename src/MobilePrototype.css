@@ -1,9 +1,9 @@
 /* Manrope Variable is bundled locally via @fontsource-variable/manrope in src/main.jsx */
 
 :root {
-  --chrome-bg: #161d2b;
   color-scheme: light dark;
   --page-bg: #f4f3ee;
+  --chrome-bg: var(--page-bg);
   --card: #ffffff;
   --ink: #18201b;
   --muted: #626e66;

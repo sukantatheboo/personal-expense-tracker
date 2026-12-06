@@ -116,6 +116,15 @@ test("setChrome updates single theme-color meta, --chrome-bg, and data-screen at
   assert.equal(doc.documentElement.style.getPropertyValue("--chrome-bg"), "#08080c");
   assert.equal(doc.documentElement.dataset.screen, "home");
   assert.equal(doc.documentElement.dataset.theme, "dark");
+
+  // Android never sends #161d2b splash chrome; it resolves to light/dark home chrome
+  doc.documentElement.dataset.platform = "android";
+  doc.documentElement.dataset.themeMode = "light";
+  assert.equal(setChrome("splash", { doc, mediaQuery: mq }), "#f4f3ee");
+  assert.equal(doc.querySelectorAll('meta[name="theme-color"]')[0].content, "#f4f3ee");
+  doc.documentElement.dataset.themeMode = "dark";
+  assert.equal(setChrome("splash", { doc, mediaQuery: mq }), "#08080c");
+  assert.equal(doc.querySelectorAll('meta[name="theme-color"]')[0].content, "#08080c");
 });
 
 test("resolveChromeScheme honors explicit themeMode over system preference", () => {
@@ -130,20 +139,26 @@ test("resolveChromeScheme honors explicit themeMode over system preference", () 
 test("index.html and manifest.webmanifest satisfy PWA chrome invariants", () => {
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
   const themeColorMatches = html.match(/<meta\s+name="theme-color"/g) || [];
-  assert.equal(themeColorMatches.length, 1);
+  assert.equal(themeColorMatches.length, 2);
   assert.match(html, /viewport-fit=cover/);
   assert.match(html, /<meta\s+name="color-scheme"\s+content="light dark"/);
-  assert.match(html, /<meta\s+name="theme-color"\s+content="#161d2b"/);
+  assert.match(
+    html,
+    /<meta\s+name="theme-color"\s+content="#f4f3ee"\s+media="\(prefers-color-scheme: light\)"/,
+  );
+  assert.match(
+    html,
+    /<meta\s+name="theme-color"\s+content="#08080c"\s+media="\(prefers-color-scheme: dark\)"/,
+  );
   assert.match(html, /<meta\s+name="apple-mobile-web-app-status-bar-style"\s+content="black-translucent"/);
-  assert.doesNotMatch(html, /media="\(/);
 
   const manifest = JSON.parse(
     readFileSync(resolve(process.cwd(), "public/manifest.webmanifest"), "utf8"),
   );
   assert.equal(manifest.display, "standalone");
-  assert.equal(manifest.background_color, "#161d2b");
-  // Omit static theme_color from manifest.webmanifest so Android WebAPK
-  // (WebAppNavigationBarThemeColor) does not lock the bottom navigation bar
-  // to #161d2b across light and dark modes.
+  // Omit static background_color and theme_color from manifest.webmanifest so
+  // Android WebAPK does not fall back to #161d2b for the bottom navigation bar
+  // across light and dark modes.
+  assert.equal(Object.hasOwn(manifest, "background_color"), false);
   assert.equal(Object.hasOwn(manifest, "theme_color"), false);
 });
