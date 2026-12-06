@@ -70,12 +70,13 @@ export default function SpendLogin({
     [getLockoutSeconds],
   );
 
-  const [open, setOpen] = useState(false);
   const [pin, setPin] = useState("");
   const [lockoutSec, setLockoutSec] = useState(() => readLockout());
   const [status, setStatus] = useState("idle"); // idle | checking | error | done
   const [msg, setMsg] = useState("");
   const timer = useRef();
+  const bioPendingRef = useRef(false);
+  const unlockedRef = useRef(false);
   const lockoutUntilRef = useRef(
     lockoutSec > 0 ? Date.now() + lockoutSec * 1000 : 0,
   );
@@ -122,8 +123,10 @@ export default function SpendLogin({
   }, [lockoutSec > 0, getLockoutSeconds, readLockout]);
 
   const finish = useCallback(() => {
+    if (unlockedRef.current) return;
+    unlockedRef.current = true;
     setStatus("done");
-    setOpen(false);
+    clearTimeout(timer.current);
     timer.current = setTimeout(() => onUnlock?.(), 450);
   }, [onUnlock]);
 
@@ -161,7 +164,6 @@ export default function SpendLogin({
     (d) => {
       if (busy(status) || lockedOut || pin.length >= pinLength) return;
       const next = pin + d;
-      setOpen(true);
       setStatus("idle");
       setMsg("");
       setPin(next);
@@ -177,8 +179,8 @@ export default function SpendLogin({
   }, [status, lockedOut]);
 
   const bio = async () => {
-    if (busy(status) || lockedOut) return;
-    setOpen(false);
+    if (busy(status) || lockedOut || bioPendingRef.current) return;
+    bioPendingRef.current = true;
     try {
       const res = await onBiometric?.();
       const ok = typeof res === "object" && res !== null ? res.ok : !!res;
@@ -199,6 +201,8 @@ export default function SpendLogin({
       }
     } catch {
       /* cancelled */
+    } finally {
+      bioPendingRef.current = false;
     }
   };
 
@@ -211,36 +215,20 @@ export default function SpendLogin({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoPrompt, biometric, lockedOut]);
 
-  // Physical keyboard: digits, Backspace, Escape
+  // Physical keyboard: digits, Backspace
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       if (/^\d$/.test(e.key)) press(e.key);
       else if (e.key === "Backspace") back();
-      else if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [press, back]);
 
-  // Android back-swipe dismisses open PIN pad sheet instead of exiting
-  useEffect(() => {
-    if (
-      !open ||
-      typeof document === "undefined" ||
-      document.documentElement.dataset.platform !== "android"
-    ) {
-      return undefined;
-    }
-    const onPopState = () => setOpen(false);
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [open]);
-
   const cls = [
     "sl",
-    open && "sl--open",
     status === "error" && "sl--error",
     lockedOut && "sl--locked",
     status === "done" && "sl--done",
@@ -281,11 +269,9 @@ export default function SpendLogin({
         </p>
 
         <div className="sl__row">
-          <button
-            type="button"
+          <div
+            role="group"
             className="sl__field"
-            disabled={done || lockedOut}
-            onClick={() => !done && !lockedOut && setOpen(true)}
             aria-label={
               lockedOut
                 ? `PIN entry locked for ${formatCountdown(lockoutSec)}`
@@ -316,7 +302,7 @@ export default function SpendLogin({
                 />
               ))}
             </span>
-          </button>
+          </div>
           {biometric && (
             <button
               type="button"
@@ -349,7 +335,7 @@ export default function SpendLogin({
         </div>
       </div>
 
-      <div className="sl__sheet" inert={!open ? true : undefined}>
+      <div className="sl__sheet">
         <div className="sl__pad">
           {DIGITS.map((d) => (
             <button
@@ -358,41 +344,16 @@ export default function SpendLogin({
               className="sl__key"
               disabled={padDisabled}
               onClick={() => press(d)}
-              tabIndex={open && !padDisabled ? 0 : -1}
             >
               {d}
             </button>
           ))}
-          <button
-            type="button"
-            className="sl__key sl__key--ghost sl__key--dismiss"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              setOpen(false);
-            }}
-            aria-label="Hide keypad"
-            tabIndex={open ? 0 : -1}
-          >
-            <svg
-              width="26"
-              height="26"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
+          <span aria-hidden="true" />
           <button
             type="button"
             className="sl__key"
             disabled={padDisabled}
             onClick={() => press("0")}
-            tabIndex={open && !padDisabled ? 0 : -1}
           >
             0
           </button>
@@ -402,7 +363,6 @@ export default function SpendLogin({
             disabled={padDisabled}
             onClick={back}
             aria-label="Delete last digit"
-            tabIndex={open && !padDisabled ? 0 : -1}
           >
             <svg
               width="28"

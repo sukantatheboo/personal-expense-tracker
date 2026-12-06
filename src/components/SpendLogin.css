@@ -14,10 +14,13 @@
   --key-bg: #f4f3ee;
   --key-active: #e4e3da;
   --key: 64px;
-  --shift: 72px;
   --top: max(88px, calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 36px));
   position: fixed;
   inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   max-width: 480px;
   margin: 0 auto;
   overflow: hidden;
@@ -95,19 +98,19 @@ html[data-theme="dark"] .sl,
   box-shadow: none !important;
 }
 
-/* Content block: sits lower when idle, slides up when the keypad opens */
+/* Content block: positioned cleanly above the persistent keypad */
 .sl__stack {
-  position: absolute;
-  top: var(--top);
-  left: 50%;
   width: min(100%, 444px);
-  padding: 0 max(24px, env(safe-area-inset-right, 0px)) 0
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: var(--top) max(24px, env(safe-area-inset-right, 0px)) 16px
     max(24px, env(safe-area-inset-left, 0px));
-  transform: translate(-50%, var(--shift));
-  transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.sl--open .sl__stack {
-  transform: translate(-50%, 0);
+.sl__stack::-webkit-scrollbar {
+  display: none;
 }
 
 /* Spend Logo: pure clean green rounded rect, no blackish stroke, no black background */
@@ -175,15 +178,13 @@ html[data-theme="dark"] .sl,
   border-radius: 20px;
   outline: none !important;
   box-shadow: none !important;
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
     border-color 0.2s,
     background-color 0.2s;
 }
 .sl__field:focus,
-.sl__field:focus-visible,
-.sl--open .sl__field {
+.sl__field:focus-visible {
   outline: none !important;
   box-shadow: none !important;
   border-color: var(--line) !important;
@@ -376,28 +377,17 @@ html[data-theme="dark"] .sl,
   }
 }
 
-/* Bottom keypad sheet */
+/* Bottom keypad sheet: always visible */
 .sl__sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  width: 100%;
+  flex: none;
   padding: 20px max(20px, env(safe-area-inset-right, 0px))
     max(34px, calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 16px))
     max(20px, env(safe-area-inset-left, 0px));
   background: var(--sheet-bg);
   border-radius: 28px 28px 0 0;
   box-shadow: var(--sheet-shadow);
-  transform: translateY(100%);
-  visibility: hidden;
-  transition:
-    transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1),
-    visibility 0.34s,
-    background-color 0.2s;
-}
-.sl--open .sl__sheet {
-  transform: none;
-  visibility: visible;
+  transition: background-color 0.2s;
 }
 .sl__pad {
   display: grid;
@@ -465,7 +455,6 @@ html[data-theme="dark"] .sl,
 @media (max-height: 700px) {
   .sl {
     --key: 52px;
-    --shift: 20px;
     --top: max(24px, var(--safe-top, env(safe-area-inset-top, 0px)));
   }
   .sl__title {
@@ -479,8 +468,6 @@ html[data-theme="dark"] .sl,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sl__stack,
-  .sl__sheet,
   .sl__key,
   .sl__field {
     transition: none;

@@ -78,8 +78,13 @@ import {
   hashNotificationId,
   IMMEDIATE_NOTIF_ID_MAX,
   IMMEDIATE_NOTIF_ID_MIN,
+  isBuiltinNotificationsEnabled,
+  NOTIFICATIONS_DISABLED_KEY,
   SCHEDULED_NOTIF_ID_MAX,
   SCHEDULED_NOTIF_ID_MIN,
+  sendNativeBuiltinNotification,
+  setBuiltinNotificationsEnabled,
+  syncNativeScheduledNotifications,
 } from "../src/notifications.js";
 
 test("1. Integer Poisha Balance Engine: zero IEEE-754 floating-point drift & credit liability polarity", () => {
@@ -602,4 +607,31 @@ test("8. Instant Activity Notifications: Transaction, Expense & Card Added Forma
     savingsCardNotif.body,
     "Your Savings account has been added to Accounts.",
   );
+});
+
+test("9. Built-in Notifications Toggle: disables scheduled & automatic alerts when turned off", async () => {
+  globalThis.localStorage.removeItem(NOTIFICATIONS_DISABLED_KEY);
+  assert.equal(isBuiltinNotificationsEnabled(), true);
+
+  setBuiltinNotificationsEnabled(false);
+  assert.equal(isBuiltinNotificationsEnabled(), false);
+  assert.equal(globalThis.localStorage.getItem(NOTIFICATIONS_DISABLED_KEY), "true");
+
+  const scheduledWhenOff = await syncNativeScheduledNotifications({
+    recurringSchedules: [],
+    expenses: [],
+    reminderTime: "09:00",
+  });
+  assert.equal(scheduledWhenOff, false);
+
+  const sentWhenOff = await sendNativeBuiltinNotification({
+    title: "Test",
+    body: "Should be suppressed when toggled off",
+    tag: "test-off",
+  });
+  assert.equal(sentWhenOff, false);
+
+  setBuiltinNotificationsEnabled(true);
+  assert.equal(isBuiltinNotificationsEnabled(), true);
+  assert.equal(globalThis.localStorage.getItem(NOTIFICATIONS_DISABLED_KEY), null);
 });

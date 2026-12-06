@@ -1,6 +1,7 @@
 export const CHROME_TOKENS = Object.freeze({
   splash: { light: "#161d2b", dark: "#161d2b" },
   welcome: { light: "#f3f2ec", dark: "#0d121b" },
+  login: { light: "#f4f3ee", dark: "#08090d" },
   lock: { light: "#f4f3ee", dark: "#08080c" },
   home: { light: "#f4f3ee", dark: "#08080c" },
   activity: { light: "#f4f3ee", dark: "#08080c" },

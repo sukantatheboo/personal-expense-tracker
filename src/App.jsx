@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { refreshChrome } from "./chrome.js";
 import SpendSplash from "./components/SpendSplash.jsx";
 import WelcomeFlow from "./components/WelcomeFlow.jsx";
+import SpendAuthScreen from "./components/SpendAuthScreen.jsx";
 import {
   clampDayOfMonth,
   computeAccountBalances,
@@ -83,16 +84,19 @@ import {
   isSessionUnlocked,
 } from "./security.js";
 import {
+  cancelAllScheduledBuiltinNotifications,
   checkAndNotifyNewMonth,
   checkAndNotifyUpcomingBills,
   checkAndNotifyWeeklySummary,
   checkNotificationPermission,
+  isBuiltinNotificationsEnabled,
   notifyCardAdded,
   notifyExpenseCreated,
   notifyNewUserSignedIn,
   notifyTransactionCreated,
   requestNotificationPermission,
   sendNativeBuiltinNotification,
+  setBuiltinNotificationsEnabled,
   setupNativeNotificationChannels,
   setupNotificationListeners,
   syncNativeScheduledNotifications,
@@ -176,6 +180,7 @@ const LOCAL_USER_SNAPSHOTS_KEY = "spend-local-user-snapshots-v1";
 const BUDGET_UPDATED_AT_KEY = STORAGE_KEYS.budgetUpdatedAt;
 const LAST_BACKUP_AT_KEY = "spend-last-backup-at-v1";
 const WELCOME_SEEN_STORAGE_KEY = "spend:welcome-seen";
+const NOTIF_PROMPT_DISMISSED_KEY = "spend-notif-prompt-dismissed-v1";
 let welcomeSeenInMemory = false;
 
 function readWelcomeSeen() {
@@ -332,31 +337,6 @@ function profileInitial(name) {
         .trim()
         .split(/\s+/)[0] || "A",
     )[0]?.toLocaleUpperCase() || "A"
-  );
-}
-
-function PasswordVisibilityIcon({ visible }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-      className="auth-password-icon"
-    >
-      {visible ? (
-        <>
-          <path d="M3 3l18 18" />
-          <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
-          <path d="M9.9 5.2A10.8 10.8 0 0 1 12 5c5.5 0 9.5 7 9.5 7a15 15 0 0 1-3.2 3.8" />
-          <path d="M6.2 6.2A15 15 0 0 0 2.5 12s4 7 9.5 7a10.7 10.7 0 0 0 3.5-.6" />
-        </>
-      ) : (
-        <>
-          <path d="M2.5 12s4-7 9.5-7 9.5 7 9.5 7-4 7-9.5 7-9.5-7-9.5-7Z" />
-          <circle cx="12" cy="12" r="2.5" />
-        </>
-      )}
-    </svg>
   );
 }
 
@@ -1459,7 +1439,20 @@ export default function App() {
       ? window.Notification.permission
       : "unsupported",
   );
+  const [notificationPermissionChecked, setNotificationPermissionChecked] =
+    useState(false);
+  const [builtinNotificationsEnabled, setBuiltinNotificationsEnabledState] =
+    useState(isBuiltinNotificationsEnabled);
   const [notificationStatus, setNotificationStatus] = useState("");
+  const {
+    isOpen: notifModalOpen,
+    isClosing: notifModalClosing,
+    open: showNotifModal,
+    close: hideNotifModal,
+  } = usePopupPresence();
+  const [notifPromptBusy, setNotifPromptBusy] = useState(false);
+  const notifPromptShownInSessionRef = useRef(false);
+  const notifModalRef = useRef(null);
   const [pushUser, setPushUser] = useState(initialCachedUser);
   const [authMode, setAuthMode] = useState("sign-in");
   const [authEmail, setAuthEmail] = useState("");
@@ -1474,6 +1467,7 @@ export default function App() {
     close: hideAuthModal,
   } = usePopupPresence();
   const [backgroundPushEnabled, setBackgroundPushEnabled] = useState(false);
+  const [backgroundPushChecked, setBackgroundPushChecked] = useState(false);
   const [cloudSyncEnabled, setCloudSyncEnabled] = useState(() =>
     Boolean(initialCachedUser),
   );
@@ -1499,7 +1493,6 @@ export default function App() {
   const [backupCheckpoints, setBackupCheckpoints] = useState([]);
   const [checkpointsLoading, setCheckpointsLoading] = useState(false);
   const [checkpointBusyId, setCheckpointBusyId] = useState("");
-  const authModalRef = useRef(null);
   const authTriggerRef = useRef(null);
   const authReturnFocusRef = useRef(null);
   const profileEditorTriggerRef = useRef(null);
@@ -2428,9 +2421,20 @@ export default function App() {
 
   useEffect(() => {
     setupNativeNotificationChannels();
-    checkNotificationPermission().then((perm) => {
-      setNotificationPermission(perm);
-    });
+    const syncPermission = () => {
+      checkNotificationPermission().then((perm) => {
+        setNotificationPermission(perm);
+        setNotificationPermissionChecked(true);
+      });
+    };
+    syncPermission();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncPermission();
+      }
+    };
+    window.addEventListener("focus", syncPermission);
+    document.addEventListener("visibilitychange", handleVisibility);
     const cleanup = setupNotificationListeners((tab) => {
       if (tab && typeof window !== "undefined") {
         window.dispatchEvent(
@@ -2438,7 +2442,11 @@ export default function App() {
         );
       }
     });
-    return cleanup;
+    return () => {
+      window.removeEventListener("focus", syncPermission);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      cleanup();
+    };
   }, []);
 
   const supabaseAuthInitRef = useRef(false);
@@ -3211,25 +3219,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authModalOpen || authModalClosing) return undefined;
-    const modalEl = authModalRef.current;
-    if (modalEl && !modalEl.contains(document.activeElement)) {
-      const preferredInput =
-        modalEl.querySelector("#push-email:not([disabled])") ||
-        modalEl.querySelector("input:not([disabled]), button:not([disabled])");
-      preferredInput?.focus();
-    }
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape" && !authBusy) {
-        hideAuthModal();
-        setShowAuthPassword(false);
-      }
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [authBusy, authModalClosing, authModalOpen, hideAuthModal]);
-
-  useEffect(() => {
     if (authModalOpen || pushUser) return;
     const returnFocus =
       (authTriggerRef.current?.isConnected && authTriggerRef.current) ||
@@ -3247,23 +3236,6 @@ export default function App() {
     return undefined;
   }, [profileEditorOpen]);
 
-  function trapAuthModalFocus(event) {
-    if (event.key !== "Tab") return;
-    const focusable = authModalRef.current?.querySelectorAll(
-      "button:not([disabled]), input:not([disabled])",
-    );
-    if (!focusable?.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  }
-
   useEffect(() => {
     if (!isHydrated) return undefined;
     void syncNativeScheduledNotifications({
@@ -3273,6 +3245,7 @@ export default function App() {
     });
     return undefined;
   }, [
+    builtinNotificationsEnabled,
     expenses,
     isHydrated,
     notificationPermission,
@@ -3330,8 +3303,20 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (!pushUser || !("serviceWorker" in navigator)) return undefined;
+    const isNative =
+      typeof window !== "undefined" &&
+      Boolean(window.Capacitor?.isNativePlatform?.());
+    if (
+      isNative ||
+      !pushBackendConfigured ||
+      !pushUser ||
+      !("serviceWorker" in navigator)
+    ) {
+      setBackgroundPushChecked(true);
+      return undefined;
+    }
     let active = true;
+    setBackgroundPushChecked(false);
     let explicitlyDisabled = false;
     try {
       explicitlyDisabled =
@@ -3347,6 +3332,7 @@ export default function App() {
         if (sub) return sub;
         if (
           !explicitlyDisabled &&
+          isBuiltinNotificationsEnabled() &&
           pushBackendConfigured &&
           typeof window !== "undefined" &&
           window.Notification?.permission === "granted"
@@ -3364,6 +3350,9 @@ export default function App() {
           setNotificationStatus(
             `Could not check push subscription: ${error.message}`,
           );
+      })
+      .finally(() => {
+        if (active) setBackgroundPushChecked(true);
       });
     return () => {
       active = false;
@@ -5701,10 +5690,28 @@ export default function App() {
       typeof window !== "undefined" &&
       Boolean(window.Capacitor?.isNativePlatform?.())
     ) {
-      const granted = await requestNotificationPermission();
+      const currentPerm = await checkNotificationPermission();
+      if (currentPerm === "granted" && builtinNotificationsEnabled) {
+        setBuiltinNotificationsEnabled(false);
+        setBuiltinNotificationsEnabledState(false);
+        await cancelAllScheduledBuiltinNotifications();
+        setNotificationPermission(currentPerm);
+        setNotificationStatus(
+          "Built-in notifications are turned off on this device.",
+        );
+        return false;
+      }
+
+      const granted =
+        currentPerm === "granted" ? true : await requestNotificationPermission();
       const perm = await checkNotificationPermission();
       setNotificationPermission(perm);
-      if (granted) {
+      if (granted || perm === "granted") {
+        setBuiltinNotificationsEnabled(true);
+        setBuiltinNotificationsEnabledState(true);
+        try {
+          localStorage.setItem(NOTIF_PROMPT_DISMISSED_KEY, "1");
+        } catch {}
         await syncNativeScheduledNotifications({
           recurringSchedules,
           expenses,
@@ -5718,13 +5725,14 @@ export default function App() {
           body: "Closed-app reminders are active for daily tracking, bills, and summaries.",
           tag: "spend-test-confirmation",
           tone: "reminder",
+          force: true,
         });
-      } else {
-        setNotificationStatus(
-          "Allow notifications in device settings, then reload Spend.",
-        );
+        return true;
       }
-      return;
+      setNotificationStatus(
+        "Allow notifications in device settings, then reload Spend.",
+      );
+      return false;
     }
 
     if (!pushBackendConfigured) {
@@ -5733,9 +5741,19 @@ export default function App() {
         setNotificationStatus(
           "System notifications are not supported by this browser.",
         );
-        return;
+        return false;
       }
       let permission = window.Notification.permission;
+      if (permission === "granted" && builtinNotificationsEnabled) {
+        setBuiltinNotificationsEnabled(false);
+        setBuiltinNotificationsEnabledState(false);
+        await cancelAllScheduledBuiltinNotifications();
+        setNotificationPermission(permission);
+        setNotificationStatus(
+          "Built-in notifications are turned off on this device.",
+        );
+        return false;
+      }
       if (permission === "default") {
         try {
           permission = await window.Notification.requestPermission();
@@ -5743,7 +5761,7 @@ export default function App() {
           setNotificationStatus(
             `Could not request notification permission: ${error.message}`,
           );
-          return;
+          return false;
         }
       }
       setNotificationPermission(permission);
@@ -5753,21 +5771,32 @@ export default function App() {
             ? "Allow notifications for this site in your browser settings."
             : "Notification permission was not granted.",
         );
-        return;
+        return false;
       }
+      setBuiltinNotificationsEnabled(true);
+      setBuiltinNotificationsEnabledState(true);
+      try {
+        localStorage.setItem(NOTIF_PROMPT_DISMISSED_KEY, "1");
+      } catch {}
+      await syncNativeScheduledNotifications({
+        recurringSchedules,
+        expenses,
+        reminderTime,
+      });
       setNotificationStatus("Notifications are allowed.");
       await sendNativeBuiltinNotification({
         title: "Spend notifications enabled",
         body: "Built-in notifications are active on this device.",
         tag: "spend-test-confirmation",
         tone: "reminder",
+        force: true,
       });
-      return;
+      return true;
     }
     if (!pushUser) {
       setNotificationStatus("Sign in first to enable background reminders.");
       openSignInModal("sign-in");
-      return;
+      return false;
     }
     const isIos =
       /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -5779,25 +5808,28 @@ export default function App() {
       setNotificationStatus(
         "On iPhone or iPad, add Spend to your Home Screen and open it there before enabling notifications.",
       );
-      return;
+      return false;
     }
     if (!("Notification" in window)) {
       setNotificationPermission("unsupported");
       setNotificationStatus(
         "System notifications are not supported by this browser.",
       );
-      return;
+      return false;
     }
     if (!("PushManager" in window) || !("serviceWorker" in navigator)) {
       setNotificationStatus(
         "Background push is not supported by this browser.",
       );
-      return;
+      return false;
     }
-    if (backgroundPushEnabled) {
+    if (backgroundPushEnabled && builtinNotificationsEnabled) {
       try {
         await disableBackgroundPush(pushUser.id);
         setBackgroundPushEnabled(false);
+        setBuiltinNotificationsEnabled(false);
+        setBuiltinNotificationsEnabledState(false);
+        await cancelAllScheduledBuiltinNotifications();
         setNotificationStatus(
           "Background reminders are disabled on this device.",
         );
@@ -5806,7 +5838,7 @@ export default function App() {
           `Could not disable background reminders: ${error.message}`,
         );
       }
-      return;
+      return false;
     }
     let permission = window.Notification.permission;
     if (permission === "default") {
@@ -5816,7 +5848,7 @@ export default function App() {
         setNotificationStatus(
           `Could not request notification permission: ${error.message}`,
         );
-        return;
+        return false;
       }
     }
     setNotificationPermission(permission);
@@ -5824,11 +5856,21 @@ export default function App() {
       setNotificationStatus(
         "Allow notifications for this site in your browser settings, then reload the app.",
       );
-      return;
+      return false;
     }
     try {
       await enableBackgroundPush(pushUser.id);
       setBackgroundPushEnabled(true);
+      setBuiltinNotificationsEnabled(true);
+      setBuiltinNotificationsEnabledState(true);
+      try {
+        localStorage.setItem(NOTIF_PROMPT_DISMISSED_KEY, "1");
+      } catch {}
+      await syncNativeScheduledNotifications({
+        recurringSchedules,
+        expenses,
+        reminderTime,
+      });
       setNotificationStatus(
         "Background reminders are enabled for daily tracking, upcoming & due bills, weekly summaries, and monthly overviews.",
       );
@@ -5837,11 +5879,14 @@ export default function App() {
         body: "Closed-app reminders are active for daily tracking, bills, and summaries.",
         tag: "spend-test-confirmation",
         tone: "reminder",
+        force: true,
       });
+      return true;
     } catch (error) {
       setNotificationStatus(
         `Could not enable background reminders: ${error.message}`,
       );
+      return false;
     }
   }
 
@@ -5862,6 +5907,7 @@ export default function App() {
           tag: `spend-manual-test-${Date.now()}`,
           tone: "reminder",
           scheduleAt: new Date(Date.now() + delayMs),
+          force: true,
         });
         if (sent) {
           window.setTimeout(() => {
@@ -5909,6 +5955,7 @@ export default function App() {
           body: "Built-in notifications with custom tones are working properly!",
           tag: "spend-manual-test",
           tone: "reminder",
+          force: true,
         });
         if (sent) {
           setNotificationStatus("Test notification sent successfully.");
@@ -5957,6 +6004,13 @@ export default function App() {
     } else if (notificationPermission === "default") {
       setNotificationStatus(
         "Allow notifications to get reminders while this app is open.",
+      );
+    } else if (notificationPermission === "granted") {
+      setNotificationStatus((current) =>
+        current.startsWith("Allow notifications") ||
+        current.startsWith("System notifications are not supported")
+          ? ""
+          : current,
       );
     }
   }, [notificationPermission]);
@@ -6041,9 +6095,133 @@ export default function App() {
     }
   }
 
+  const dismissNotifPrompt = useCallback(() => {
+    try {
+      localStorage.setItem(NOTIF_PROMPT_DISMISSED_KEY, "1");
+    } catch {}
+    hideNotifModal();
+  }, [hideNotifModal]);
+
+  const handleEnableNotificationsFromPrompt = useCallback(async () => {
+    if (notifPromptBusy) return;
+    if (notificationPermission === "denied") {
+      dismissNotifPrompt();
+      return;
+    }
+    setNotifPromptBusy(true);
+    try {
+      await toggleNotifications();
+      try {
+        localStorage.setItem(NOTIF_PROMPT_DISMISSED_KEY, "1");
+      } catch {}
+      hideNotifModal();
+    } finally {
+      setNotifPromptBusy(false);
+    }
+  }, [dismissNotifPrompt, hideNotifModal, notifPromptBusy, notificationPermission]);
+
+  const isNativeDevice =
+    typeof window !== "undefined" &&
+    Boolean(window.Capacitor?.isNativePlatform?.());
+  const isNotificationsCurrentlyActive = isNativeDevice
+    ? notificationPermission === "granted" && builtinNotificationsEnabled
+    : pushBackendConfigured
+      ? Boolean(
+          pushUser && backgroundPushEnabled && builtinNotificationsEnabled,
+        )
+      : notificationPermission === "granted" && builtinNotificationsEnabled;
+
+  useEffect(() => {
+    if (!notifModalOpen || notifModalClosing) return undefined;
+    const modalEl = notifModalRef.current;
+    if (modalEl && !modalEl.contains(document.activeElement)) {
+      modalEl.focus({ preventScroll: true });
+    }
+    return undefined;
+  }, [notifModalClosing, notifModalOpen]);
+
+  useEffect(() => {
+    if (isNotificationsCurrentlyActive && notifModalOpen && !notifModalClosing) {
+      hideNotifModal();
+    }
+  }, [
+    hideNotifModal,
+    isNotificationsCurrentlyActive,
+    notifModalClosing,
+    notifModalOpen,
+  ]);
+
+  const authOverlayVisible =
+    authModalOpen &&
+    (!pushUser || authMode === "update-password" || authModalClosing);
+
+  useEffect(() => {
+    if (
+      !notificationPermissionChecked ||
+      !backgroundPushChecked ||
+      !canPresentUpdateModal ||
+      authOverlayVisible ||
+      updateModalOpen ||
+      updateModalClosing ||
+      profileEditorOpen ||
+      profileEditorClosing ||
+      notifModalOpen ||
+      notifModalClosing ||
+      notifPromptShownInSessionRef.current ||
+      notificationPermission === "unsupported" ||
+      isNotificationsCurrentlyActive ||
+      !builtinNotificationsEnabled
+    ) {
+      return undefined;
+    }
+    if (!isNativeDevice && pushBackendConfigured && !pushUser) {
+      return undefined;
+    }
+    try {
+      if (localStorage.getItem(NOTIF_PROMPT_DISMISSED_KEY) === "1") {
+        return undefined;
+      }
+      if (
+        !isNativeDevice &&
+        pushBackendConfigured &&
+        localStorage.getItem(PUSH_DISABLED_BY_USER_KEY) === "true"
+      ) {
+        return undefined;
+      }
+    } catch {}
+
+    const timer = window.setTimeout(() => {
+      notifPromptShownInSessionRef.current = true;
+      showNotifModal();
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [
+    authOverlayVisible,
+    backgroundPushChecked,
+    builtinNotificationsEnabled,
+    canPresentUpdateModal,
+    isNativeDevice,
+    isNotificationsCurrentlyActive,
+    notifModalClosing,
+    notifModalOpen,
+    notificationPermission,
+    notificationPermissionChecked,
+    profileEditorClosing,
+    profileEditorOpen,
+    pushUser,
+    showNotifModal,
+    updateModalClosing,
+    updateModalOpen,
+  ]);
+
   const ActivePrototype = resolvedMobilePrototype || MobilePrototype;
   const splashOverlayActive = sessionResolving || (!ready && !showWelcomeOverlay);
-  const chromeSuspended = splashOverlayActive || shouldShowWelcome;
+  const chromeSuspended =
+    splashOverlayActive ||
+    shouldShowWelcome ||
+    (authModalOpen &&
+      !authModalClosing &&
+      (!pushUser || authMode === "update-password"));
 
   return (
     <>
@@ -6146,6 +6324,7 @@ export default function App() {
             notificationPermission={notificationPermission}
             notificationStatus={notificationStatus}
             backgroundPushEnabled={backgroundPushEnabled}
+            builtinNotificationsEnabled={builtinNotificationsEnabled}
             onToggleNotifications={toggleNotifications}
             onTestNotification={handleTestNotification}
             backupStatus={backupStatus}
@@ -6179,263 +6358,116 @@ export default function App() {
           />
         </Suspense>
       </AppErrorBoundary>
-      {authModalOpen &&
-        (!pushUser || authMode === "update-password" || authModalClosing) &&
+      {authOverlayVisible &&
+        createPortal(
+          <SpendAuthScreen
+            theme={resolvedTheme}
+            closing={authModalClosing}
+            supabaseConfigured={supabaseConfigured}
+            authMode={authMode}
+            setAuthMode={setAuthMode}
+            authEmail={authEmail}
+            setAuthEmail={setAuthEmail}
+            authPassword={authPassword}
+            setAuthPassword={setAuthPassword}
+            showAuthPassword={showAuthPassword}
+            setShowAuthPassword={setShowAuthPassword}
+            authStatus={authStatus}
+            setAuthStatus={setAuthStatus}
+            authBusy={authBusy}
+            onSubmit={handleAuthSubmit}
+            onClose={() => {
+              hideAuthModal();
+              setShowAuthPassword(false);
+            }}
+          />,
+          document.body,
+        )}
+      {notifModalOpen &&
         createPortal(
           <div
-            className={`auth-modal-backdrop${authModalClosing ? " is-closing" : ""}`}
+            className={`update-modal-backdrop notif-modal-backdrop${notifModalClosing ? " is-closing" : ""}`}
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget && !authBusy) {
-                hideAuthModal();
-                setShowAuthPassword(false);
+              if (event.target === event.currentTarget && !notifPromptBusy) {
+                dismissNotifPrompt();
               }
             }}
           >
             <section
-              className={`auth-modal${authModalClosing ? " is-closing" : ""}`}
-              ref={authModalRef}
+              className={`update-modal notif-modal${notifModalClosing ? " is-closing" : ""}`}
+              ref={notifModalRef}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
-              aria-labelledby="auth-modal-title"
-              onKeyDown={trapAuthModalFocus}
+              aria-labelledby="notif-modal-title"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !notifPromptBusy) {
+                  dismissNotifPrompt();
+                  return;
+                }
+                if (event.key !== "Tab") return;
+                const focusable = event.currentTarget.querySelectorAll(
+                  "button:not([disabled])",
+                );
+                if (!focusable.length) return;
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                  event.preventDefault();
+                  last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                  event.preventDefault();
+                  first.focus();
+                }
+              }}
             >
-              <div className="auth-modal-top">
-                <div className="auth-modal-logo" aria-hidden="true">
-                  <svg viewBox="0 0 64 64" width="44" height="44" fill="none">
-                    <rect width="64" height="64" rx="16" fill="#d5f45b" />
-                    <path
-                      d="M22 43 43 22M28 22h15v15"
-                      fill="none"
-                      stroke="#161d2b"
-                      strokeWidth="4.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
-                <button
-                  className="auth-modal-close"
-                  type="button"
-                  aria-label="Close sign-in dialog"
-                  disabled={authBusy}
-                  onClick={() => {
-                    hideAuthModal();
-                    setShowAuthPassword(false);
-                  }}
+              <div className="update-modal-icon-badge" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="22"
+                  height="22"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+              </div>
+              <h2 id="notif-modal-title" className="update-modal-title">
+                {notificationPermission === "denied"
+                  ? "Notifications blocked"
+                  : "Turn on notifications"}
+              </h2>
+              <p className="update-modal-desc">
+                {notificationPermission === "denied"
+                  ? "Allow notifications in device settings."
+                  : "Daily reminders and due bill alerts."}
+              </p>
+              <div className="update-modal-actions">
+                <button
+                  type="button"
+                  className="update-modal-btn is-later"
+                  disabled={notifPromptBusy}
+                  onClick={dismissNotifPrompt}
+                >
+                  Not now
+                </button>
+                <button
+                  type="button"
+                  className="update-modal-btn is-primary"
+                  disabled={notifPromptBusy}
+                  onClick={handleEnableNotificationsFromPrompt}
+                >
+                  {notifPromptBusy
+                    ? "Enabling…"
+                    : notificationPermission === "denied"
+                      ? "Got it"
+                      : "Turn on"}
                 </button>
               </div>
-
-              <div className="auth-modal-heading">
-                <h2 id="auth-modal-title">
-                  {authMode === "sign-up"
-                    ? "Create your account"
-                    : authMode === "forgot-password"
-                      ? "Reset your password"
-                      : authMode === "update-password"
-                        ? "Choose a new password"
-                        : "Sign in to Spend"}
-                </h2>
-                <p>
-                  {!supabaseConfigured
-                    ? "Sign-in is not configured in this version. Your expenses remain available on this device."
-                    : authMode === "forgot-password"
-                      ? "We’ll email you a secure password reset link."
-                      : authMode === "update-password"
-                        ? "Choose a new password for your Spend account."
-                        : "Use your account for automatic cloud sync."}
-                </p>
-              </div>
-
-              {supabaseConfigured ? (
-                <>
-                  <form className="auth-modal-form" onSubmit={handleAuthSubmit}>
-                    <div className="auth-modal-fields">
-                      <div className="auth-input-group">
-                        <label htmlFor="push-email">Email</label>
-                        <input
-                          id="push-email"
-                          type="email"
-                          autoComplete="email"
-                          autoFocus
-                          required
-                          placeholder="you@example.com"
-                          value={authEmail}
-                          onChange={(event) => setAuthEmail(event.target.value)}
-                        />
-                      </div>
-                      {authMode !== "forgot-password" && (
-                        <div className="auth-input-group">
-                          <label htmlFor="push-password">
-                            {authMode === "update-password"
-                              ? "New password"
-                              : "Password"}
-                          </label>
-                          <div className="auth-password-control">
-                            <input
-                              id="push-password"
-                              type={showAuthPassword ? "text" : "password"}
-                              autoComplete={
-                                authMode === "sign-up" ||
-                                authMode === "update-password"
-                                  ? "new-password"
-                                  : "current-password"
-                              }
-                              minLength="6"
-                              required
-                              placeholder="Password"
-                              value={authPassword}
-                              onChange={(event) =>
-                                setAuthPassword(event.target.value)
-                              }
-                            />
-                            <button
-                              className="auth-password-toggle"
-                              type="button"
-                              aria-label={
-                                showAuthPassword
-                                  ? "Hide password"
-                                  : "Show password"
-                              }
-                              aria-pressed={showAuthPassword}
-                              aria-controls="push-password"
-                              onClick={() =>
-                                setShowAuthPassword((visible) => !visible)
-                              }
-                            >
-                              <PasswordVisibilityIcon
-                                visible={showAuthPassword}
-                              />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {authMode === "sign-in" && (
-                      <div className="auth-forgot-row">
-                        <button
-                          className="auth-forgot-password"
-                          type="button"
-                          disabled={authBusy}
-                          onClick={() => {
-                            setAuthMode("forgot-password");
-                            setAuthStatus("");
-                            setAuthPassword("");
-                          }}
-                        >
-                          Forgot password?
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="auth-modal-submit-wrap">
-                      <button
-                        type="submit"
-                        className="auth-modal-submit-btn"
-                        disabled={authBusy}
-                      >
-                        {authBusy
-                          ? "Please wait…"
-                          : authMode === "forgot-password"
-                            ? "Send reset link"
-                            : authMode === "update-password"
-                              ? "Update password"
-                              : authMode === "sign-up"
-                                ? "Create account"
-                                : "Sign in"}
-                      </button>
-                    </div>
-                  </form>
-
-                  {authStatus && (
-                    <p
-                      className={`auth-modal-status${
-                        authStatus.startsWith("Could not") ||
-                        authStatus.startsWith("An account with this email")
-                          ? " is-error"
-                          : ""
-                      }`}
-                      role="status"
-                      aria-live="polite"
-                    >
-                      {authStatus}
-                    </p>
-                  )}
-
-                  {authMode !== "update-password" && (
-                    <div className="auth-modal-footer">
-                      {authMode === "sign-in" ? (
-                        <>
-                          <span>New here? </span>
-                          <button
-                            className="auth-switch-mode-btn"
-                            type="button"
-                            disabled={authBusy}
-                            onClick={() => {
-                              setAuthMode("sign-up");
-                              setAuthStatus("");
-                              setAuthPassword("");
-                            }}
-                          >
-                            Create an account
-                          </button>
-                        </>
-                      ) : authMode === "sign-up" ? (
-                        <>
-                          <span>Already have an account? </span>
-                          <button
-                            className="auth-switch-mode-btn"
-                            type="button"
-                            disabled={authBusy}
-                            onClick={() => {
-                              setAuthMode("sign-in");
-                              setAuthStatus("");
-                              setAuthPassword("");
-                            }}
-                          >
-                            Sign in
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <span>Remember your password? </span>
-                          <button
-                            className="auth-switch-mode-btn"
-                            type="button"
-                            disabled={authBusy}
-                            onClick={() => {
-                              setAuthMode("sign-in");
-                              setAuthStatus("");
-                              setAuthPassword("");
-                            }}
-                          >
-                            Sign in
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <p className="auth-unavailable" role="status">
-                  You can keep using Spend locally. Connect an account service
-                  to enable sign-in and cloud sync.
-                </p>
-              )}
             </section>
           </div>,
           document.body,

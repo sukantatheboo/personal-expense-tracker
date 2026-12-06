@@ -301,6 +301,12 @@ a:active,
   outline: 2px solid color-mix(in srgb, var(--ink) 45%, transparent);
   outline-offset: 2px;
 }
+.notif-modal:focus {
+  outline: none;
+}
+.notif-modal .update-modal-desc {
+  max-width: 240px;
+}
 .update-modal-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
@@ -4119,6 +4125,9 @@ a:active,
 .mobile-prototype .sw:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--g) 48%, transparent);
   outline-offset: 3px;
+}
+.mobile-prototype button.ri:disabled .sw {
+  opacity: 0.42;
 }
 @media (hover: hover) and (pointer: fine) {
   .mobile-prototype .sw:hover {

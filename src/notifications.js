@@ -15,7 +15,35 @@ const WELCOME_NOTIFIED_PREFIX = "spend-welcome-notified-v2-";
 const HEADS_UP_NOTIFIED_KEY = "spend-notified-heads-up-v1";
 const LAST_WEEKLY_SUMMARY_KEY = "spend-last-weekly-summary-v1";
 const ACTIVITY_NOTIFIED_KEY = "spend-notified-activity-v1";
+export const NOTIFICATIONS_DISABLED_KEY = "spend-notifications-disabled-v1";
 const activityNotifiedMemory = new Set();
+let notificationsDisabledMemory = false;
+
+export function isBuiltinNotificationsEnabled() {
+  try {
+    const stored = localStorage.getItem(NOTIFICATIONS_DISABLED_KEY);
+    if (stored === "true") return false;
+    if (stored === "false") return true;
+  } catch {
+    // Fall back to in-memory preference if storage is unavailable
+  }
+  return !notificationsDisabledMemory;
+}
+
+export function setBuiltinNotificationsEnabled(enabled) {
+  const nextEnabled = Boolean(enabled);
+  notificationsDisabledMemory = !nextEnabled;
+  try {
+    if (nextEnabled) {
+      localStorage.removeItem(NOTIFICATIONS_DISABLED_KEY);
+    } else {
+      localStorage.setItem(NOTIFICATIONS_DISABLED_KEY, "true");
+    }
+  } catch {
+    // Keep in-memory state when localStorage is unavailable
+  }
+  return nextEnabled;
+}
 
 // Distinct ID ranges so scheduled background notifications ([20002, 899999999])
 // never collide with or cancel immediate/foreground notifications ([900000000, 1999999999]).
@@ -397,6 +425,46 @@ export function hashNotificationId(
   return min + (unsigned % span);
 }
 
+export async function cancelAllScheduledBuiltinNotifications() {
+  if (typeof window !== "undefined" && "serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        const sw = reg?.active || navigator.serviceWorker.controller;
+        if (!sw) return;
+        sw.postMessage({
+          type: "SYNC_SCHEDULED_NOTIFICATIONS",
+          items: [],
+        });
+      })
+      .catch(() => {});
+  }
+
+  if (!isNativePlatform()) return true;
+
+  try {
+    const LocalNotifications = await getLocalNotifications();
+    if (!LocalNotifications) return false;
+    const pending = await LocalNotifications.getPending();
+    const toCancel = (pending?.notifications || []).filter((n) => {
+      const numId = Number(n.id);
+      return (
+        Number.isFinite(numId) &&
+        numId >= SCHEDULED_NOTIF_ID_MIN &&
+        numId <= SCHEDULED_NOTIF_ID_MAX
+      );
+    });
+    if (toCancel.length > 0) {
+      await LocalNotifications.cancel({
+        notifications: toCancel.map((n) => ({ id: Number(n.id) })),
+      });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendNativeBuiltinNotification({
   title,
   body,
@@ -406,7 +474,11 @@ export async function sendNativeBuiltinNotification({
   channelId: explicitChannelId,
   id,
   scheduleAt,
+  force = false,
 }) {
+  if (!force && !isBuiltinNotificationsEnabled()) {
+    return false;
+  }
   const notifId =
     typeof id === "number"
       ? id
@@ -511,6 +583,10 @@ export async function syncNativeScheduledNotifications({
   expenses = [],
   reminderTime = "09:00",
 } = {}) {
+  if (!isBuiltinNotificationsEnabled()) {
+    await cancelAllScheduledBuiltinNotifications();
+    return false;
+  }
   const safeTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)
     ? reminderTime
     : "09:00";

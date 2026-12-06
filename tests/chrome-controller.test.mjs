@@ -79,9 +79,10 @@ function createFakeDocument({ themeMode = "auto", metaCount = 1 } = {}) {
   return { doc, metas };
 }
 
-test("Chrome tokens align across splash, lock, home, and welcome in light and dark modes", () => {
+test("Chrome tokens align across splash, lock, login, home, and welcome in light and dark modes", () => {
   assert.deepEqual(CHROME_TOKENS.splash, { light: "#161d2b", dark: "#161d2b" });
   assert.deepEqual(CHROME_TOKENS.lock, { light: "#f4f3ee", dark: "#08080c" });
+  assert.deepEqual(CHROME_TOKENS.login, { light: "#f4f3ee", dark: "#08090d" });
   assert.deepEqual(CHROME_TOKENS.home, { light: "#f4f3ee", dark: "#08080c" });
   assert.deepEqual(CHROME_TOKENS.welcome, { light: "#f3f2ec", dark: "#0d121b" });
 });

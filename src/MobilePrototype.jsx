@@ -12023,6 +12023,7 @@ function AppSettingsPage({
   notificationPermission,
   notificationStatus,
   backgroundPushEnabled,
+  builtinNotificationsEnabled = true,
   onReminder,
   onToggleNotifications,
   onTestNotification,
@@ -12094,10 +12095,14 @@ function AppSettingsPage({
     !isNative && pushBackendConfigured && !profile?.connected,
   );
   const isNotificationsActive = isNative
-    ? notificationPermission === "granted"
+    ? notificationPermission === "granted" && builtinNotificationsEnabled
     : pushBackendConfigured
-      ? Boolean(profile?.connected && backgroundPushEnabled)
-      : notificationPermission === "granted";
+      ? Boolean(
+          profile?.connected &&
+            backgroundPushEnabled &&
+            builtinNotificationsEnabled,
+        )
+      : notificationPermission === "granted" && builtinNotificationsEnabled;
 
   const notificationLabel = notificationUnavailable
     ? "Unavailable on this device"
@@ -12107,17 +12112,9 @@ function AppSettingsPage({
         ? "Sign in required for closed-app web alerts"
         : isNotificationsActive
           ? "Active for daily, bill & summary alerts"
-          : "Tap to enable closed-app reminder alerts";
-
-  const notificationActionBadge = notificationUnavailable
-    ? "Unavailable"
-    : notificationBlocked
-      ? "Blocked"
-      : needsSignInForPush
-        ? "Sign in"
-        : isNotificationsActive
-          ? "Active"
-          : "Enable";
+          : notificationPermission === "granted" && !builtinNotificationsEnabled
+            ? "Paused — tap to turn on alerts"
+            : "Off — tap to enable daily & bill alerts";
 
   return (
     <div className="mfs-app-settings-page">
@@ -12158,6 +12155,8 @@ function AppSettingsPage({
           <button
             className="ri settings-action mfs-list-row"
             type="button"
+            role="switch"
+            aria-checked={isNotificationsActive}
             disabled={notificationBlocked || notificationUnavailable}
             onClick={() => {
               triggerHaptic("selection");
@@ -12172,13 +12171,9 @@ function AppSettingsPage({
               <small>{notificationLabel}</small>
             </span>
             <span
-              className={`settings-inline-action mfs-status-pill${isNotificationsActive ? " is-active" : ""}`}
-            >
-              {isNotificationsActive && (
-                <span className="mfs-status-pill-dot" aria-hidden="true" />
-              )}
-              {notificationActionBadge}
-            </span>
+              className={"sw " + (isNotificationsActive ? "on" : "")}
+              aria-hidden="true"
+            />
           </button>
 
           {onTestNotification && (
@@ -13546,6 +13541,7 @@ export default function MobilePrototype({
   notificationPermission,
   notificationStatus,
   backgroundPushEnabled,
+  builtinNotificationsEnabled,
   onToggleNotifications,
   onTestNotification,
   backupStatus,
@@ -15199,10 +15195,6 @@ export default function MobilePrototype({
         setResetPinConfirmOpen(false);
         return "resetPinConfirm";
       }
-      if (document.querySelector(".sl.sl--open")) {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-        return "dropdown";
-      }
       if (st.confirmDeleteExpense) {
         setConfirmDeleteExpense(null);
         return "confirmDelete";
@@ -15508,6 +15500,7 @@ export default function MobilePrototype({
               notificationPermission={notificationPermission}
               notificationStatus={notificationStatus}
               backgroundPushEnabled={backgroundPushEnabled}
+              builtinNotificationsEnabled={builtinNotificationsEnabled}
               onReminder={onReminder}
               onToggleNotifications={onToggleNotifications}
               onTestNotification={onTestNotification}
