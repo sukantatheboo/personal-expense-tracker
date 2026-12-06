@@ -142,5 +142,8 @@ test("index.html and manifest.webmanifest satisfy PWA chrome invariants", () => 
   );
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.background_color, "#161d2b");
-  assert.equal(manifest.theme_color, "#161d2b");
+  // Omit static theme_color from manifest.webmanifest so Android WebAPK
+  // (WebAppNavigationBarThemeColor) does not lock the bottom navigation bar
+  // to #161d2b across light and dark modes.
+  assert.equal(Object.hasOwn(manifest, "theme_color"), false);
 });
