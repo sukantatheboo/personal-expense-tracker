@@ -213,7 +213,7 @@ const DOCK_NOTCH_CURVE_D =
   `M0 0 C${DOCK_G.start - DOCK_G.c1} 0 ${DOCK_G.start - DOCK_G.c2x} ${DOCK_G.c2y} ${DOCK_G.start - DOCK_G.jx} ${DOCK_G.jy} ` +
   `A${DOCK_G.r} ${DOCK_G.r} 0 0 0 ${DOCK_G.start + DOCK_G.jx} ${DOCK_G.jy} ` +
   `C${DOCK_G.start + DOCK_G.c2x} ${DOCK_G.c2y} ${DOCK_G.start + DOCK_G.c1} 0 ${DOCK_NOTCH_W} 0`;
-const SHEET_EXIT_MS = 280;
+const SHEET_EXIT_MS = 320;
 const SHEET_REDUCED_EXIT_MS = 160;
 
 /* ───────────── icons ───────────── */
@@ -1510,6 +1510,9 @@ function Sheet({
   const overlayRef = useRef(null);
   const scrollRef = useRef(null);
   const actionsRef = useRef(null);
+  const closingRef = useRef(false);
+  const flipStateRef = useRef(null);
+  const transitionCleanupRef = useRef(null);
   const hasActions = Boolean(actions);
   const [isContentScrolled, setIsContentScrolled] = useState(false);
   const [actionsHidden, setActionsHidden] = useState(false);
@@ -1517,7 +1520,8 @@ function Sheet({
   const setScrollNode = useCallback(
     (node) => {
       scrollRef.current = node;
-      setIsContentScrolled(Boolean(node && node.scrollTop > 4));
+      const nextScrolled = Boolean(node && node.scrollTop > 4);
+      setIsContentScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
       actionsScrollStateRef.current = createDockScrollState(node?.scrollTop || 0);
       if (typeof contentRef === "function") {
         contentRef(node);
@@ -1531,6 +1535,46 @@ function Sheet({
   const pendingDyRef = useRef(0);
   const [detent, setDetent] = useState("default"); // "default" | "expanded"
   const detentRef = useRef("default");
+
+  const clearPendingTransition = useCallback(() => {
+    if (transitionCleanupRef.current) {
+      transitionCleanupRef.current();
+      transitionCleanupRef.current = null;
+    }
+  }, []);
+
+  const waitForSheetTransform = useCallback(
+    (sheetNode, durationMs, onDone) => {
+      clearPendingTransition();
+      if (!sheetNode) {
+        onDone();
+        return;
+      }
+      let finished = false;
+      let timerId = 0;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        sheetNode.removeEventListener("transitionend", handleTransitionEnd);
+        if (timerId) window.clearTimeout(timerId);
+        transitionCleanupRef.current = null;
+        onDone();
+      };
+      const handleTransitionEnd = (event) => {
+        if (event.target === sheetNode && event.propertyName === "transform") {
+          finish();
+        }
+      };
+      sheetNode.addEventListener("transitionend", handleTransitionEnd);
+      timerId = window.setTimeout(finish, durationMs + 45);
+      transitionCleanupRef.current = () => {
+        finished = true;
+        sheetNode.removeEventListener("transitionend", handleTransitionEnd);
+        if (timerId) window.clearTimeout(timerId);
+      };
+    },
+    [clearPendingTransition],
+  );
 
   const updateDetent = useCallback((nextDetent) => {
     detentRef.current = nextDetent;
@@ -1557,17 +1601,63 @@ function Sheet({
 
   useEffect(() => {
     return () => {
+      clearPendingTransition();
       if (rAFRef.current) {
         cancelAnimationFrame(rAFRef.current);
       }
       const root = document.querySelector(".mobile-prototype");
-      root?.removeAttribute("data-sheet-dragging");
-      root?.style.removeProperty("--sheet-drag-progress");
+      if (root && !root.querySelector(".sh")) {
+        root.removeAttribute("data-sheet-dragging");
+        root.removeAttribute("data-sheet-entered");
+        root.style.removeProperty("--sheet-drag-progress");
+        root.style.removeProperty("--sheet-exit-ease");
+      }
     };
-  }, []);
+  }, [clearPendingTransition]);
+
+  // GPU FLIP animation when toggling between default and expanded detents (zero height reflows)
+  useLayoutEffect(() => {
+    const flip = flipStateRef.current;
+    flipStateRef.current = null;
+    const sheetNode = sheetRef.current;
+    if (!flip || !sheetNode) return;
+
+    const nextHeight = sheetNode.getBoundingClientRect().height;
+    const delta = nextHeight - flip.prevHeight + (flip.dragOffset || 0);
+    if (Math.abs(delta) < 1) {
+      sheetNode.style.transition = "";
+      sheetNode.style.transform = "";
+      return;
+    }
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (reducedMotion) {
+      sheetNode.style.transition = "";
+      sheetNode.style.transform = "";
+      return;
+    }
+
+    sheetNode.style.transition = "none";
+    sheetNode.style.transform = `translate3d(0, ${delta.toFixed(2)}px, 0)`;
+    void sheetNode.offsetHeight;
+
+    const durationMs = 340;
+    sheetNode.style.transition = `transform ${durationMs}ms cubic-bezier(0.32, 0.72, 0, 1)`;
+    sheetNode.style.transform = "translate3d(0, 0, 0)";
+    waitForSheetTransform(sheetNode, durationMs, () => {
+      setRootDragProgress(null, false);
+      if (sheetRef.current && !dragRef.current?.active && !closingRef.current) {
+        sheetRef.current.style.transition = "";
+        sheetRef.current.style.transform = "";
+      }
+    });
+  }, [detent, setRootDragProgress, waitForSheetTransform]);
 
   // Two-frame composited entrance: let the browser paint & upload the sheet layer off-screen
-  // at translate3d(0, 100%, 0) first, then flip data-entered="true" so Frame 1 is never skipped.
+  // at translate3d(0, 100%, 0) first, then flip data-entered="true" and data-sheet-entered="true"
+  // on the exact same frame so sheet, scrim, and background scale move together.
   useEffect(() => {
     const sheetNode = sheetRef.current;
     const overlayNode = overlayRef.current;
@@ -1578,6 +1668,8 @@ function Sheet({
     let focusTimer = 0;
 
     const startEnter = () => {
+      const root = sheetNode.closest(".mobile-prototype");
+      root?.setAttribute("data-sheet-entered", "true");
       overlayNode?.setAttribute("data-entered", "true");
       sheetNode.setAttribute("data-entered", "true");
       sheetNode.focus({ preventScroll: true });
@@ -1696,52 +1788,59 @@ function Sheet({
 
   const suppressClickRef = useRef(false);
 
-  const startDrag = useCallback((clientY) => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    const sheetNode = sheetRef.current;
-    const overlayNode = overlayRef.current;
-    if (!sheetNode) return;
+  const startDrag = useCallback(
+    (clientY) => {
+      if (closingRef.current) return;
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      const sheetNode = sheetRef.current;
+      const overlayNode = overlayRef.current;
+      if (!sheetNode) return;
 
-    if (rAFRef.current) {
-      cancelAnimationFrame(rAFRef.current);
-      rAFRef.current = null;
-    }
+      clearPendingTransition();
+      if (rAFRef.current) {
+        cancelAnimationFrame(rAFRef.current);
+        rAFRef.current = null;
+      }
 
-    const sheetHeight = sheetNode.offsetHeight || 440;
-    const overlayHeight =
-      overlayNode?.clientHeight || window.innerHeight || sheetHeight;
-    dragRef.current = {
-      startY: clientY,
-      currentOffset: 0,
-      recentPoints: [{ y: clientY, t: performance.now() }],
-      sheetHeight,
-      overlayHeight,
-      active: true,
-    };
+      const sheetHeight = sheetNode.offsetHeight || 440;
+      const overlayHeight =
+        overlayNode?.clientHeight || window.innerHeight || sheetHeight;
+      dragRef.current = {
+        startY: clientY,
+        currentOffset: 0,
+        recentPoints: [{ y: clientY, t: performance.now() }],
+        sheetHeight,
+        overlayHeight,
+        active: true,
+      };
 
-    sheetNode.setAttribute("data-dragging", "true");
-    sheetNode.style.animation = "none";
-    sheetNode.style.transition = "none";
-    if (overlayNode) overlayNode.style.transition = "none";
-  }, []);
+      sheetNode.setAttribute("data-dragging", "true");
+      sheetNode.style.animation = "none";
+      sheetNode.style.transition = "none";
+      if (overlayNode) overlayNode.style.transition = "none";
+    },
+    [clearPendingTransition],
+  );
 
   const moveDrag = useCallback(
     (clientY) => {
       const drag = dragRef.current;
-      if (!drag || !drag.active) return;
+      if (!drag || !drag.active || closingRef.current) return;
 
       const now = performance.now();
       drag.recentPoints.push({ y: clientY, t: now });
-      if (drag.recentPoints.length > 5) {
+      if (drag.recentPoints.length > 6) {
         drag.recentPoints.shift();
       }
 
-      let offset = clientY - drag.startY;
-      if (offset < 0) {
-        offset =
-          detentRef.current === "expanded" ? offset * 0.12 : offset * 0.45;
+      const rawOffset = clientY - drag.startY;
+      let offset = rawOffset;
+      if (rawOffset < 0) {
+        // Progressive iOS-like upward rubber-band using pure GPU transform (no height reflow)
+        const maxUp = detentRef.current === "expanded" ? 28 : 68;
+        offset = -maxUp * (1 - Math.exp(rawOffset / (maxUp * 1.8)));
       }
       drag.currentOffset = offset;
       pendingDyRef.current = offset;
@@ -1749,29 +1848,11 @@ function Sheet({
       if (!rAFRef.current) {
         rAFRef.current = requestAnimationFrame(() => {
           rAFRef.current = null;
-          if (!dragRef.current?.active) return;
+          if (!dragRef.current?.active || closingRef.current) return;
           const currentOffset = pendingDyRef.current;
           const sheetNode = sheetRef.current;
           if (sheetNode) {
-            if (currentOffset < 0) {
-              // Keep the bottom of the sheet anchored flush to bottom: 0 while
-              // growing upward toward the expanded detent instead of lifting off the screen.
-              const maxCap = Math.max(
-                drag.sheetHeight,
-                drag.overlayHeight - 8,
-              );
-              const nextHeight = Math.min(
-                maxCap,
-                drag.sheetHeight + Math.abs(currentOffset),
-              );
-              sheetNode.style.transform = "translate3d(0, 0, 0)";
-              sheetNode.style.maxHeight = `${nextHeight}px`;
-              sheetNode.style.height = `${nextHeight}px`;
-            } else {
-              if (sheetNode.style.height) sheetNode.style.height = "";
-              if (sheetNode.style.maxHeight) sheetNode.style.maxHeight = "";
-              sheetNode.style.transform = `translate3d(0, ${currentOffset}px, 0)`;
-            }
+            sheetNode.style.transform = `translate3d(0, ${currentOffset.toFixed(2)}px, 0)`;
           }
           const dragDismissRatio = Math.max(
             0,
@@ -1795,43 +1876,49 @@ function Sheet({
     }
     const drag = dragRef.current;
     dragRef.current = null;
-    if (!drag || !drag.active) return;
+    if (!drag || !drag.active || closingRef.current) return;
 
+    const now = performance.now();
+    const recent = drag.recentPoints.filter((pt) => now - pt.t <= 95);
     let velocity = 0;
-    if (drag.recentPoints.length >= 2) {
-      const oldest = drag.recentPoints[0];
-      const newest = drag.recentPoints[drag.recentPoints.length - 1];
+    if (recent.length >= 2) {
+      const oldest = recent[0];
+      const newest = recent[recent.length - 1];
       const dt = Math.max(1, newest.t - oldest.t);
       velocity = (newest.y - oldest.y) / dt;
     }
 
     const distance = drag.currentOffset;
     const sheetHeight = drag.sheetHeight;
+    const sheetNode = sheetRef.current;
+    const overlayNode = overlayRef.current;
 
-    // Upward pull snaps to 92% expanded detent
+    // Upward pull snaps to 92% expanded detent via GPU FLIP
     if (
       detentRef.current === "default" &&
-      (distance <= -28 || velocity < -0.35)
+      (distance <= -22 || velocity < -0.35)
     ) {
       triggerHaptic("selection");
-      updateDetent("expanded");
       setRootDragProgress(0, false);
-      const sheetNode = sheetRef.current;
       if (sheetNode) {
+        flipStateRef.current = {
+          prevHeight: sheetNode.getBoundingClientRect().height,
+          dragOffset: distance,
+        };
         sheetNode.removeAttribute("data-dragging");
-        sheetNode.style.transition =
-          "transform 280ms cubic-bezier(0.32, 0.72, 0, 1), height 280ms cubic-bezier(0.32, 0.72, 0, 1), max-height 280ms cubic-bezier(0.32, 0.72, 0, 1)";
-        sheetNode.style.height = "";
-        sheetNode.style.maxHeight = "";
-        sheetNode.style.transform = "translate3d(0, 0, 0)";
-        window.setTimeout(() => {
-          setRootDragProgress(null, false);
-          if (sheetNode && !dragRef.current?.active) {
-            sheetNode.style.transition = "";
-            sheetNode.style.transform = "";
-          }
-        }, 290);
       }
+      if (overlayNode) {
+        overlayNode.style.transition =
+          "opacity 240ms cubic-bezier(0.32, 0.72, 0, 1)";
+        overlayNode.style.opacity = "1";
+        window.setTimeout(() => {
+          if (overlayRef.current && !dragRef.current?.active && !closingRef.current) {
+            overlayRef.current.style.transition = "";
+            overlayRef.current.style.opacity = "";
+          }
+        }, 250);
+      }
+      updateDetent("expanded");
       return;
     }
 
@@ -1843,75 +1930,82 @@ function Sheet({
       velocity <= 0.65
     ) {
       triggerHaptic("selection");
-      updateDetent("default");
       setRootDragProgress(0, false);
-      const sheetNode = sheetRef.current;
-      const overlayNode = overlayRef.current;
       if (sheetNode) {
+        flipStateRef.current = {
+          prevHeight: sheetNode.getBoundingClientRect().height,
+          dragOffset: distance,
+        };
         sheetNode.removeAttribute("data-dragging");
-        sheetNode.style.height = "";
-        sheetNode.style.maxHeight = "";
-        sheetNode.style.transition =
-          "transform 280ms cubic-bezier(0.32, 0.72, 0, 1)";
-        sheetNode.style.transform = "translate3d(0, 0, 0)";
       }
       if (overlayNode) {
         overlayNode.style.transition =
-          "opacity 240ms cubic-bezier(0.32, 0.72, 0, 1)";
+          "opacity 260ms cubic-bezier(0.32, 0.72, 0, 1)";
         overlayNode.style.opacity = "1";
+        window.setTimeout(() => {
+          setRootDragProgress(null, false);
+          if (overlayRef.current && !dragRef.current?.active && !closingRef.current) {
+            overlayRef.current.style.transition = "";
+            overlayRef.current.style.opacity = "";
+          }
+        }, 270);
       }
-      window.setTimeout(() => {
-        setRootDragProgress(null, false);
-        if (sheetNode && !dragRef.current?.active) {
-          sheetNode.style.transition = "";
-          sheetNode.style.transform = "";
-        }
-        if (overlayNode && !dragRef.current?.active) {
-          overlayNode.style.transition = "";
-          overlayNode.style.opacity = "";
-        }
-      }, 290);
+      updateDetent("default");
       return;
     }
 
     const shouldClose =
       distance >= 70 ||
       distance >= sheetHeight * 0.18 ||
-      (distance >= 25 && velocity > 0.35);
-
-    const sheetNode = sheetRef.current;
-    const overlayNode = overlayRef.current;
+      (distance >= 24 && velocity > 0.35);
 
     if (shouldClose) {
+      closingRef.current = true;
       triggerHaptic("selection");
-      setRootDragProgress(1, false);
+
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const remainingPx = Math.max(0, sheetHeight - Math.max(0, distance));
+      const velocityMs = velocity > 0.35 ? remainingPx / velocity : 300;
+      const exitMs = reducedMotion
+        ? SHEET_REDUCED_EXIT_MS
+        : Math.round(Math.max(150, Math.min(290, velocityMs)));
+      const exitEase =
+        velocity > 0.55
+          ? "cubic-bezier(0.22, 1, 0.36, 1)"
+          : "cubic-bezier(0.32, 0.72, 0, 1)";
+      const fadeMs = Math.round(exitMs * 0.88);
+
+      const root = sheetNode?.closest(".mobile-prototype");
+      if (root) {
+        root.removeAttribute("data-sheet-dragging");
+        root.style.setProperty("--sheet-exit-duration", `${exitMs}ms`);
+        root.style.setProperty("--sheet-fade-duration", `${fadeMs}ms`);
+        root.style.setProperty("--sheet-exit-ease", exitEase);
+        root.setAttribute("data-sheet-closing", "true");
+      }
 
       if (sheetNode) {
         sheetNode.removeAttribute("data-dragging");
-        sheetNode.style.height = "";
-        sheetNode.style.maxHeight = "";
-        sheetNode.style.transition =
-          "transform 260ms cubic-bezier(0.32, 0.72, 0, 1)";
+        sheetNode.style.transition = `transform ${exitMs}ms ${exitEase}`;
         sheetNode.style.transform = "translate3d(0, 100%, 0)";
       }
       if (overlayNode) {
-        overlayNode.style.transition =
-          "opacity 240ms cubic-bezier(0.32, 0.72, 0, 1)";
+        overlayNode.style.transition = `opacity ${fadeMs}ms ${exitEase}`;
         overlayNode.style.opacity = "0";
       }
 
-      window.setTimeout(() => {
+      waitForSheetTransform(sheetNode, exitMs, () => {
         setRootDragProgress(null, false);
         onClose({ kind: "drag", distance, velocity });
-      }, 270);
+      });
     } else {
       setRootDragProgress(0, false);
+      const snapBackMs = 300;
       if (sheetNode) {
         sheetNode.removeAttribute("data-dragging");
-        sheetNode.style.transition =
-          "transform 280ms cubic-bezier(0.32, 0.72, 0, 1), height 280ms cubic-bezier(0.32, 0.72, 0, 1), max-height 280ms cubic-bezier(0.32, 0.72, 0, 1)";
-        sheetNode.style.height = "";
-        sheetNode.style.maxHeight = "";
+        sheetNode.style.transition = `transform ${snapBackMs}ms cubic-bezier(0.32, 0.72, 0, 1)`;
         sheetNode.style.transform = "translate3d(0, 0, 0)";
       }
       if (overlayNode) {
@@ -1920,22 +2014,28 @@ function Sheet({
         overlayNode.style.opacity = "1";
       }
 
-      window.setTimeout(() => {
+      waitForSheetTransform(sheetNode, snapBackMs, () => {
         setRootDragProgress(null, false);
-        if (sheetNode && !dragRef.current?.active) {
+        if (sheetNode && !dragRef.current?.active && !closingRef.current) {
           sheetNode.style.transition = "";
           sheetNode.style.transform = "";
         }
-        if (overlayNode && !dragRef.current?.active) {
+        if (overlayNode && !dragRef.current?.active && !closingRef.current) {
           overlayNode.style.transition = "";
           overlayNode.style.opacity = "";
         }
-      }, 290);
+      });
     }
-  }, [onClose, setRootDragProgress, updateDetent]);
+  }, [
+    onClose,
+    setRootDragProgress,
+    updateDetent,
+    waitForSheetTransform,
+  ]);
 
   const onTopPointerDown = useCallback(
     (event) => {
+      if (closingRef.current) return;
       if (event.pointerType === "mouse" && event.button !== 0) return;
       if (event.target.closest("button, input, textarea, select")) return;
 
@@ -1973,11 +2073,14 @@ function Sheet({
     let ignoreTouch = false;
 
     const onTouchStart = (e) => {
-      if (e.touches.length !== 1 || dragRef.current?.active) {
+      if (closingRef.current || e.touches.length !== 1 || dragRef.current?.active) {
         ignoreTouch = true;
         return;
       }
-      if (e.target instanceof Element && e.target.closest(".seg-ctrl")) {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('.seg-ctrl, input[type="range"], [data-no-sheet-drag]')
+      ) {
         ignoreTouch = true;
         return;
       }
@@ -2148,7 +2251,9 @@ function Sheet({
       ref={overlayRef}
       className="ov"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !closingRef.current) {
+          onClose();
+        }
       }}
     >
       <div
@@ -2167,60 +2272,70 @@ function Sheet({
           }
         }}
       >
-        <div
-          className="sheet-drag-zone"
-          onPointerDown={onTopPointerDown}
-          onDoubleClick={() => {
-            triggerHaptic("selection");
-            updateDetent(detent === "expanded" ? "default" : "expanded");
-          }}
-        >
-          <div className="grab" aria-hidden="true" />
-        </div>
-        {header && (
+        <div className="sheet-surface">
           <div
-            className={`sheet-header${headerClassName ? ` ${headerClassName}` : ""}`}
+            className="sheet-drag-zone"
+            onPointerDown={onTopPointerDown}
+            onDoubleClick={() => {
+              if (closingRef.current) return;
+              triggerHaptic("selection");
+              const sheetNode = sheetRef.current;
+              if (sheetNode) {
+                flipStateRef.current = {
+                  prevHeight: sheetNode.getBoundingClientRect().height,
+                  dragOffset: 0,
+                };
+              }
+              updateDetent(detent === "expanded" ? "default" : "expanded");
+            }}
+          >
+            <div className="grab" aria-hidden="true" />
+          </div>
+          {header && (
+            <div
+              className={`sheet-header${headerClassName ? ` ${headerClassName}` : ""}`}
+              onPointerDown={(e) => {
+                if (
+                  !e.target.closest(
+                    "button, input, textarea, select, a, .seg-ctrl, .card-options-switcher-wrap, .add-card-filter-track",
+                  )
+                ) {
+                  onTopPointerDown(e);
+                }
+              }}
+            >
+              {header}
+            </div>
+          )}
+          <div
+            ref={setScrollNode}
+            className="sheet-content"
             onPointerDown={(e) => {
               if (
-                !e.target.closest(
-                  "button, input, textarea, select, a, .seg-ctrl, .card-options-switcher-wrap, .add-card-filter-track",
+                e.target.closest(
+                  "#sheet-title, .add-card-header-bar, .card-options-sheet-header, .security-sheet-header",
                 )
               ) {
-                onTopPointerDown(e);
+                if (!e.target.closest("button, input, textarea, select")) {
+                  onTopPointerDown(e);
+                }
               }
             }}
           >
-            {header}
+            {children}
           </div>
-        )}
-        <div
-          ref={setScrollNode}
-          className="sheet-content"
-          onPointerDown={(e) => {
-            if (
-              e.target.closest(
-                "#sheet-title, .add-card-header-bar, .card-options-sheet-header, .security-sheet-header",
-              )
-            ) {
-              if (!e.target.closest("button, input, textarea, select")) {
-                onTopPointerDown(e);
-              }
-            }
-          }}
-        >
-          {children}
+          {actions && (
+            <div
+              ref={actionsRef}
+              className={`sheet-actions${actionsClassName ? ` ${actionsClassName}` : ""}`}
+              data-scroll-hidden={actionsHidden ? "true" : undefined}
+              aria-hidden={actionsHidden ? "true" : undefined}
+              inert={Boolean(actionsHidden)}
+            >
+              {actions}
+            </div>
+          )}
         </div>
-        {actions && (
-          <div
-            ref={actionsRef}
-            className={`sheet-actions${actionsClassName ? ` ${actionsClassName}` : ""}`}
-            data-scroll-hidden={actionsHidden ? "true" : undefined}
-            aria-hidden={actionsHidden ? "true" : undefined}
-            inert={Boolean(actionsHidden)}
-          >
-            {actions}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -13907,6 +14022,7 @@ export default function MobilePrototype({
   const [animateScreen, setAnimateScreen] = useState(false);
   const timer = useRef();
   const sheetCloseTimer = useRef();
+  const sheetCloseCleanupRef = useRef(null);
   const highlightTimer = useRef();
   const mobileRootRef = useRef(null);
   const sheetTriggerCandidateRef = useRef(null);
@@ -13924,8 +14040,11 @@ export default function MobilePrototype({
         !document.querySelector('[role="dialog"][aria-modal="true"]')
       ) {
         root.removeAttribute("data-sheet-open");
+        root.removeAttribute("data-sheet-entered");
         root.removeAttribute("data-sheet-closing");
+        root.removeAttribute("data-sheet-dragging");
         root.style.removeProperty("--sheet-drag-progress");
+        root.style.removeProperty("--sheet-exit-ease");
       }
       const dock =
         dockRef.current || document.querySelector(".mobile-prototype .dock");
@@ -14156,36 +14275,25 @@ export default function MobilePrototype({
     () => () => {
       clearTimeout(timer.current);
       clearTimeout(sheetCloseTimer.current);
+      sheetCloseCleanupRef.current?.();
       clearTimeout(highlightTimer.current);
     },
     [],
   );
+  const hasActiveSheet = Boolean(sheet);
   useEffect(() => {
-    if (!sheet) return undefined;
+    if (!hasActiveSheet) return undefined;
     const body = document.body;
     const documentElement = document.documentElement;
-    const previousScrollY = window.scrollY;
-    const previousBodyStyles = {
-      position: body.style.position,
-      top: body.style.top,
-      width: body.style.width,
-      overflow: body.style.overflow,
-    };
+    const previousBodyOverflow = body.style.overflow;
     const previousDocumentOverflow = documentElement.style.overflow;
-    body.style.position = "fixed";
-    body.style.top = `-${previousScrollY}px`;
-    body.style.width = "100%";
     body.style.overflow = "hidden";
     documentElement.style.overflow = "hidden";
     return () => {
-      body.style.position = previousBodyStyles.position;
-      body.style.top = previousBodyStyles.top;
-      body.style.width = previousBodyStyles.width;
-      body.style.overflow = previousBodyStyles.overflow;
+      body.style.overflow = previousBodyOverflow;
       documentElement.style.overflow = previousDocumentOverflow;
-      window.scrollTo(0, previousScrollY);
     };
-  }, [sheet]);
+  }, [hasActiveSheet]);
   useEffect(() => {
     const viewport = window.visualViewport;
     const root = mobileRootRef.current;
@@ -14271,12 +14379,14 @@ export default function MobilePrototype({
   const close = (exit = null, afterClose = null) => {
     if (!sheet || sheetClosing) return;
     clearTimeout(sheetCloseTimer.current);
+    sheetCloseCleanupRef.current?.();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
     setKeyboardOpen(false);
 
-    if (exit?.kind === "drag") {
+    const finalizeClose = () => {
+      sheetCloseCleanupRef.current?.();
       const returnFocus = sheetReturnFocusRef.current;
       sheetReturnFocusRef.current = null;
       setSheet(null);
@@ -14297,6 +14407,10 @@ export default function MobilePrototype({
           }
         });
       }
+    };
+
+    if (exit?.kind === "drag") {
+      finalizeClose();
       return;
     }
 
@@ -14308,28 +14422,28 @@ export default function MobilePrototype({
       : SHEET_EXIT_MS;
     setSheetExitDuration(exitDuration);
 
-    sheetCloseTimer.current = window.setTimeout(() => {
-      const returnFocus = sheetReturnFocusRef.current;
-      sheetReturnFocusRef.current = null;
-      setSheet(null);
-      setSheetClosing(false);
-      setSheetExitDuration(SHEET_EXIT_MS);
-      setSheetExitFromTransform("translate3d(0, 0, 0)");
-      setSheetExitFromOpacity("1");
-      sheetCloseTimer.current = null;
-      resetDockCompositing();
-      afterClose?.();
-      if (returnFocus) {
-        window.requestAnimationFrame(() => {
-          if (
-            returnFocus.isConnected &&
-            !document.querySelector('[role="dialog"][aria-modal="true"]')
-          ) {
-            returnFocus.focus({ preventScroll: true });
-          }
-        });
-      }
-    }, exitDuration);
+    const sheetNode = mobileRootRef.current?.querySelector(".sh");
+    let settled = false;
+    const onSettled = () => {
+      if (settled) return;
+      settled = true;
+      finalizeClose();
+    };
+    if (sheetNode) {
+      const handleTransitionEnd = (event) => {
+        if (event.target === sheetNode && event.propertyName === "transform") {
+          onSettled();
+        }
+      };
+      sheetNode.addEventListener("transitionend", handleTransitionEnd);
+      sheetCloseCleanupRef.current = () => {
+        settled = true;
+        sheetNode.removeEventListener("transitionend", handleTransitionEnd);
+        sheetCloseCleanupRef.current = null;
+      };
+    }
+
+    sheetCloseTimer.current = window.setTimeout(onSettled, exitDuration + 45);
   };
 
   useEffect(() => {
@@ -14346,6 +14460,12 @@ export default function MobilePrototype({
   const openSheet = (nextSheet) => {
     clearTimeout(sheetCloseTimer.current);
     sheetCloseTimer.current = null;
+    sheetCloseCleanupRef.current?.();
+    const root = mobileRootRef.current;
+    if (root) {
+      root.removeAttribute("data-sheet-closing");
+      root.style.removeProperty("--sheet-exit-ease");
+    }
     const candidate = sheetTriggerCandidateRef.current;
     const activeElement = document.activeElement;
     sheetReturnFocusRef.current = candidate?.isConnected
