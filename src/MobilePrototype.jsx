@@ -768,6 +768,7 @@ const ExpenseRow = memo(function ExpenseRow({
   const suppressClickRef = useRef(false);
   const dragFrameRef = useRef(null);
   const pendingOffsetRef = useRef(0);
+  const pendingCommitRef = useRef(null);
   const [swipe, setSwipe] = useState({ offset: 0, phase: "idle" });
   const swipeRef = useRef(swipe);
   const canDelete = Boolean(isTx ? onDeleteTransaction || onDelete : onDelete);
@@ -836,22 +837,40 @@ const ExpenseRow = memo(function ExpenseRow({
     }
   }, [canQuickEdit, e.id, isTx, onOpen, onOpenTransaction, springRowClosed]);
 
+  const snapToRevealed = useCallback((dir, phase = "revealed") => {
+    const target =
+      dir === "left" ? -ROW_SWIPE_REVEAL_OFFSET : ROW_SWIPE_REVEAL_OFFSET;
+    const duration = getRowSwipeSpringDuration(
+      pendingOffsetRef.current - target,
+    );
+    pendingOffsetRef.current = target;
+    shellRef.current?.setAttribute("data-swipe-dir", dir);
+    shellRef.current?.style.setProperty("--swipe-p", "1");
+    shellRef.current?.style.setProperty("--swipe-tx", "0px");
+    updateSwipe({ offset: target, phase });
+    if (rowRef.current) {
+      rowRef.current.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      rowRef.current.style.transform = `translate3d(${target}px, 0, 0)`;
+    }
+  }, []);
+
+  const getDeleteHandler = useCallback(() => {
+    if (isTx) return onDeleteTransaction || onDelete;
+    if (e.rec && onSkip) return onSkip;
+    return onDelete;
+  }, [e.rec, isTx, onDelete, onDeleteTransaction, onSkip]);
+
   // Senior Native Dev Swipe-to-Delete Pipeline
   const executeDeleteAnimation = useCallback(
     (commitAction) => {
-      const commit =
-        commitAction ||
-        (isTx
-          ? onDeleteTransaction || onDelete
-          : e.rec && onSkip
-            ? onSkip
-            : onDelete);
+      const commit = commitAction || getDeleteHandler();
       if (!commit) return;
 
       // Lock row click handlers across the list so iOS tap-delete never triggers
       // Edit expense on the next row shifting up underneath the active touch
       lockRowClicksAfterDelete(700);
       suppressClickRef.current = true;
+      pendingCommitRef.current = () => commit(e.id);
 
       if (dragFrameRef.current) {
         cancelAnimationFrame(dragFrameRef.current);
@@ -880,12 +899,43 @@ const ExpenseRow = memo(function ExpenseRow({
         clearTimeout(collapseTimerRef.current);
         collapseTimerRef.current = setTimeout(() => {
           lockRowClicksAfterDelete(320);
-          commit(e.id);
+          const fn = pendingCommitRef.current;
+          pendingCommitRef.current = null;
+          fn?.();
         }, 260);
       }, 220);
     },
-    [e.id, e.rec, isTx, onDelete, onDeleteTransaction, onSkip],
+    [e.id, getDeleteHandler],
   );
+
+  const requestRowDelete = useCallback(() => {
+    const handler = getDeleteHandler();
+    if (!handler) return;
+
+    suppressClickRef.current = true;
+    snapToRevealed("left", "confirming");
+    triggerHaptic("warning");
+
+    let settled = false;
+    handler(e.id, {
+      onConfirm: (commitFn) => {
+        if (settled) return;
+        settled = true;
+        executeDeleteAnimation(commitFn || (() => handler(e.id)));
+      },
+      onCancel: () => {
+        if (settled) return;
+        settled = true;
+        springRowClosed();
+      },
+    });
+  }, [
+    e.id,
+    executeDeleteAnimation,
+    getDeleteHandler,
+    snapToRevealed,
+    springRowClosed,
+  ]);
 
   useEffect(
     () => () => {
@@ -895,6 +945,11 @@ const ExpenseRow = memo(function ExpenseRow({
       clearTimeout(suppressClickTimerRef.current);
       if (dragFrameRef.current) {
         cancelAnimationFrame(dragFrameRef.current);
+      }
+      if (pendingCommitRef.current) {
+        const fn = pendingCommitRef.current;
+        pendingCommitRef.current = null;
+        fn();
       }
     },
     [],
@@ -919,7 +974,8 @@ const ExpenseRow = memo(function ExpenseRow({
   const startGesture = (event) => {
     if (!canDelete && !canSwipeRight) return;
     if (event.button != null && event.button !== 0) return;
-    if (["deleting", "collapsing"].includes(swipeRef.current.phase)) return;
+    if (["deleting", "collapsing", "confirming"].includes(swipeRef.current.phase))
+      return;
     const initialOffset = swipeRef.current.offset;
     // Dynamic Android 32px right-edge deadzone: prevent left-swipe row gesture from fighting Android system Back swipe
     // (On iOS, system Back only swipes from the left edge, so right-edge row swipes remain unrestricted)
@@ -1098,20 +1154,6 @@ const ExpenseRow = memo(function ExpenseRow({
     shellRef.current?.classList.remove("is-dragging", "is-swipe-dragging");
     shellRef.current?.removeAttribute("data-threshold");
 
-    const snapToRevealed = (dir) => {
-      const target = dir === "left" ? -ROW_SWIPE_REVEAL_OFFSET : ROW_SWIPE_REVEAL_OFFSET;
-      const duration = getRowSwipeSpringDuration(pendingOffsetRef.current - target);
-      pendingOffsetRef.current = target;
-      shellRef.current?.setAttribute("data-swipe-dir", dir);
-      shellRef.current?.style.setProperty("--swipe-p", "1");
-      shellRef.current?.style.setProperty("--swipe-tx", "0px");
-      updateSwipe({ offset: target, phase: "revealed" });
-      if (rowRef.current) {
-        rowRef.current.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-        rowRef.current.style.transform = `translate3d(${target}px, 0, 0)`;
-      }
-    };
-
     if (event?.type === "pointercancel") {
       if (gesture.initialOffset === -ROW_SWIPE_REVEAL_OFFSET) {
         snapToRevealed("left");
@@ -1140,7 +1182,7 @@ const ExpenseRow = memo(function ExpenseRow({
         canSwipeRight && currentOffset >= rightThreshold;
 
       if (shouldFullDelete) {
-        executeDeleteAnimation();
+        requestRowDelete();
       } else if (shouldFullRightAction) {
         executeRightSwipeAction();
       } else if (gesture.initialOffset < 0) {
@@ -1223,7 +1265,8 @@ const ExpenseRow = memo(function ExpenseRow({
     "expense-row",
     isNew && "is-new",
     swipe.phase === "dragging" && "is-swipe-dragging",
-    swipe.phase === "revealed" && "is-swipe-revealed",
+    (swipe.phase === "revealed" || swipe.phase === "confirming") &&
+      "is-swipe-revealed",
     ["deleting", "collapsing"].includes(swipe.phase) && "is-swipe-deleting",
   ]
     .filter(Boolean)
@@ -1249,7 +1292,7 @@ const ExpenseRow = memo(function ExpenseRow({
         if (event.key === "Delete" || event.key === "Backspace") {
           if (canDelete) {
             event.preventDefault();
-            executeDeleteAnimation();
+            requestRowDelete();
           }
         }
       }}
@@ -1266,11 +1309,14 @@ const ExpenseRow = memo(function ExpenseRow({
         }
         if (
           swipeRef.current.phase === "revealed" ||
+          swipeRef.current.phase === "confirming" ||
           swipeRef.current.phase === "deleting" ||
           swipeRef.current.phase === "collapsing" ||
           swipeRef.current.offset !== 0
         ) {
-          springRowClosed();
+          if (swipeRef.current.phase !== "confirming") {
+            springRowClosed();
+          }
           return;
         }
         if (isTx) {
@@ -1355,7 +1401,7 @@ const ExpenseRow = memo(function ExpenseRow({
   return (
     <div
       ref={shellRef}
-      className={`expense-swipe-shell${swipe.phase === "dragging" ? " is-dragging" : ""}${swipe.phase === "revealed" ? " is-revealed" : ""}${swipe.phase === "closing" ? " is-closing" : ""}${["deleting", "collapsing"].includes(swipe.phase) ? " is-deleting" : ""}${swipe.phase === "collapsing" ? " is-collapsing" : ""}${e.rec ? " is-skip-shell" : ""}${swipe.offset > 0 ? " is-right-swipe" : ""}`}
+      className={`expense-swipe-shell${swipe.phase === "dragging" ? " is-dragging" : ""}${swipe.phase === "revealed" || swipe.phase === "confirming" ? " is-revealed" : ""}${swipe.phase === "closing" ? " is-closing" : ""}${["deleting", "collapsing"].includes(swipe.phase) ? " is-deleting" : ""}${swipe.phase === "collapsing" ? " is-collapsing" : ""}${e.rec ? " is-skip-shell" : ""}${swipe.offset > 0 ? " is-right-swipe" : ""}`}
     >
       {/* Left-to-Right Swipe Action Button (Edit) */}
       {canSwipeRight && (
@@ -1403,9 +1449,8 @@ const ExpenseRow = memo(function ExpenseRow({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            lockRowClicksAfterDelete(700);
             event.currentTarget.blur();
-            executeDeleteAnimation();
+            requestRowDelete();
           }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -4772,6 +4817,7 @@ const RecurringRow = memo(function RecurringRow({ item, fmt, accountLabel, onSel
   const suppressClickRef = useRef(false);
   const dragFrameRef = useRef(null);
   const pendingOffsetRef = useRef(0);
+  const pendingCommitRef = useRef(null);
   const [swipe, setSwipe] = useState({ offset: 0, phase: "idle" });
   const swipeRef = useRef(swipe);
 
@@ -5050,20 +5096,6 @@ const RecurringRow = memo(function RecurringRow({ item, fmt, accountLabel, onSel
     rowRef.current?.classList.remove("is-swipe-dragging");
     shellRef.current?.classList.remove("is-dragging", "is-swipe-dragging");
     shellRef.current?.removeAttribute("data-threshold");
-
-    const snapToRevealed = (dir) => {
-      const target = dir === "left" ? -ROW_SWIPE_REVEAL_OFFSET : ROW_SWIPE_REVEAL_OFFSET;
-      const duration = getRowSwipeSpringDuration(pendingOffsetRef.current - target);
-      pendingOffsetRef.current = target;
-      shellRef.current?.setAttribute("data-swipe-dir", dir);
-      shellRef.current?.style.setProperty("--swipe-p", "1");
-      shellRef.current?.style.setProperty("--swipe-tx", "0px");
-      updateSwipe({ offset: target, phase: "revealed" });
-      if (rowRef.current) {
-        rowRef.current.style.transition = `transform ${duration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-        rowRef.current.style.transform = `translate3d(${target}px, 0, 0)`;
-      }
-    };
 
     if (event?.type === "pointercancel") {
       if (gesture.initialOffset === -ROW_SWIPE_REVEAL_OFFSET) {
@@ -10343,6 +10375,19 @@ function ConfirmationModal({
   onConfirm,
   onCancel,
 }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onCancel]);
+
   if (!isOpen) return null;
 
   return (
@@ -14663,44 +14708,90 @@ export default function MobilePrototype({
           : "Expense added",
     );
   };
-  const [confirmDeleteExpense, setConfirmDeleteExpense] = useState(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState(null);
+  const confirmDeleteTargetRef = useRef(null);
+  confirmDeleteTargetRef.current = confirmDeleteTarget;
 
-  const requestDeleteExpense = (id) => {
+  const cancelConfirmDelete = useCallback(() => {
+    const current = confirmDeleteTargetRef.current;
+    if (!current) return;
+    confirmDeleteTargetRef.current = null;
+    setConfirmDeleteTarget(null);
+    current.onCancel?.();
+  }, []);
+
+  const confirmExecuteDelete = useCallback(() => {
+    const current = confirmDeleteTargetRef.current;
+    if (!current) return;
+    confirmDeleteTargetRef.current = null;
+    setConfirmDeleteTarget(null);
+    current.onConfirm?.();
+  }, []);
+
+  const requestDeleteWithConfirm = ({
+    title,
+    message,
+    confirmLabel = "Yes, Delete",
+    commit,
+    callbacks,
+  }) => {
+    setConfirmDeleteTarget({
+      title,
+      message,
+      confirmLabel,
+      isDestructive: true,
+      onConfirm: () => {
+        if (callbacks?.onConfirm) {
+          callbacks.onConfirm(commit);
+        } else {
+          commit();
+        }
+      },
+      onCancel: () => {
+        callbacks?.onCancel?.();
+      },
+    });
+  };
+
+  const deleteExpense = (id, callbacks) => {
     const expense = S.exp.find((item) => item.id === id);
-    if (!expense) return;
-    setConfirmDeleteExpense(expense);
+    if (!expense) {
+      callbacks?.onCancel?.();
+      return;
+    }
+    requestDeleteWithConfirm({
+      title: "Delete Expense?",
+      message: `Are you sure you want to delete "${expense.desc || "this expense"}"${expense.amt != null ? ` (${M(expense.amt)})` : ""}?`,
+      confirmLabel: "Yes, Delete",
+      commit: () => {
+        const undo = onExpenseDelete(expense);
+        close();
+        triggerHaptic("delete");
+        toast("Expense removed", undo);
+      },
+      callbacks,
+    });
   };
 
-  const confirmExecuteDeleteExpense = () => {
-    if (!confirmDeleteExpense) return;
-    const expense = confirmDeleteExpense;
-    setConfirmDeleteExpense(null);
-    const undo = onExpenseDelete(expense);
-    close();
-    triggerHaptic("delete");
-    toast("Expense removed", undo);
-  };
-
-  const deleteExpenseDirectly = (id) => {
+  const skipRecurringExpense = (id, callbacks) => {
     const expense = S.exp.find((item) => item.id === id);
-    if (!expense) return;
-    const undo = onExpenseDelete(expense);
-    close();
-    triggerHaptic("delete");
-    toast("Expense removed", undo);
-  };
-
-  const deleteExpense = (id) => {
-    requestDeleteExpense(id);
-  };
-
-  const skipRecurringExpense = (id) => {
-    const expense = S.exp.find((item) => item.id === id);
-    if (!expense?.rec) return deleteExpenseDirectly(id);
-    const undo = onExpenseDelete(expense);
-    close();
-    triggerHaptic("warning");
-    toast("Skipped this recurring occurrence", undo);
+    if (!expense) {
+      callbacks?.onCancel?.();
+      return;
+    }
+    if (!expense.rec) return deleteExpense(id, callbacks);
+    requestDeleteWithConfirm({
+      title: "Skip Occurrence?",
+      message: `Are you sure you want to skip "${expense.desc || "this recurring expense"}"${expense.amt != null ? ` (${M(expense.amt)})` : ""} for this occurrence?`,
+      confirmLabel: "Yes, Skip",
+      commit: () => {
+        const undo = onExpenseDelete(expense);
+        close();
+        triggerHaptic("warning");
+        toast("Skipped this recurring occurrence", undo);
+      },
+      callbacks,
+    });
   };
   const updateExpense = (id, form) => {
     const amount = parseAmount(form.amt);
@@ -14810,13 +14901,37 @@ export default function MobilePrototype({
     triggerHaptic("success");
     toast("Transaction updated");
   };
-  const deleteTransaction = (id) => {
+  const deleteTransaction = (id, callbacks) => {
     const tx = S.tx.find((item) => item.id === id);
-    if (!tx) return;
-    const undo = onTransactionDelete?.(tx);
-    close();
-    triggerHaptic("delete");
-    toast("Transaction removed", undo);
+    if (!tx) {
+      callbacks?.onCancel?.();
+      return;
+    }
+    const txTitle =
+      tx.note?.trim() ||
+      (tx.type === "income"
+        ? "Income"
+        : tx.type === "transfer"
+          ? "Transfer"
+          : "Balance adjustment");
+    const txDialogTitle =
+      tx.type === "income"
+        ? "Delete Income?"
+        : tx.type === "transfer"
+          ? "Delete Transfer?"
+          : "Delete Adjustment?";
+    requestDeleteWithConfirm({
+      title: txDialogTitle,
+      message: `Are you sure you want to delete "${txTitle}"${tx.amt != null ? ` (${M(tx.amt)})` : ""}?`,
+      confirmLabel: "Yes, Delete",
+      commit: () => {
+        const undo = onTransactionDelete?.(tx);
+        close();
+        triggerHaptic("delete");
+        toast("Transaction removed", undo);
+      },
+      callbacks,
+    });
   };
   const updateRecurring = (id, form) => {
     const amount = parseAmount(form.amt);
@@ -14877,11 +14992,20 @@ export default function MobilePrototype({
       isSavings ? "Recurring savings updated" : "Recurring expense updated",
     );
   };
-  const removeRecurring = (id) => {
-    const undo = onRemoveRec(id);
-    close();
-    triggerHaptic("delete");
-    toast("Recurring expense removed", undo);
+  const removeRecurring = (id, callbacks) => {
+    const recItem = S.rec?.find((item) => item.id === id);
+    requestDeleteWithConfirm({
+      title: "Delete Recurring Expense?",
+      message: `Are you sure you want to delete "${recItem?.desc || "this recurring expense"}"${recItem?.amt != null ? ` (${M(recItem.amt)})` : ""}?`,
+      confirmLabel: "Yes, Delete",
+      commit: () => {
+        const undo = onRemoveRec(id);
+        close();
+        triggerHaptic("delete");
+        toast("Recurring expense removed", undo);
+      },
+      callbacks,
+    });
   };
   const advanced = () => {
     close(null, () => {
@@ -15259,7 +15383,8 @@ export default function MobilePrototype({
     isAppLocked,
     sheet,
     sheetClosing,
-    confirmDeleteExpense,
+    confirmDeleteTarget,
+    cancelConfirmDelete,
     resetPinConfirmOpen,
     profileSettingsOpen,
     appSettingsOpen,
@@ -15271,7 +15396,7 @@ export default function MobilePrototype({
   const isNonRootLayer =
     !isAppLocked &&
     (Boolean(sheet) ||
-      Boolean(confirmDeleteExpense) ||
+      Boolean(confirmDeleteTarget) ||
       Boolean(resetPinConfirmOpen) ||
       Boolean(profileSettingsOpen) ||
       Boolean(appSettingsOpen) ||
@@ -15328,8 +15453,8 @@ export default function MobilePrototype({
         setResetPinConfirmOpen(false);
         return "resetPinConfirm";
       }
-      if (st.confirmDeleteExpense) {
-        setConfirmDeleteExpense(null);
+      if (st.confirmDeleteTarget) {
+        st.cancelConfirmDelete();
         return "confirmDelete";
       }
       const innerSheetBackBtn = document.querySelector(
@@ -15375,7 +15500,7 @@ export default function MobilePrototype({
         // Re-arm synchronously if another non-root layer remains so rapid double-back swipes cannot race past the guard
         const remainsDeep =
           (handled !== "resetPinConfirm" && Boolean(st.resetPinConfirmOpen)) ||
-          (handled !== "confirmDelete" && Boolean(st.confirmDeleteExpense)) ||
+          (handled !== "confirmDelete" && Boolean(st.confirmDeleteTarget)) ||
           (handled !== "sheet" && Boolean(st.sheet)) ||
           (handled !== "settings" &&
             (Boolean(st.profileSettingsOpen) || Boolean(st.appSettingsOpen))) ||
@@ -15681,7 +15806,7 @@ export default function MobilePrototype({
             onCategory={handleHomeCategory}
             onBudget={openBudget}
             onOpen={openExpense}
-            onDelete={deleteExpenseDirectly}
+            onDelete={deleteExpense}
             onSkip={skipRecurringExpense}
             highlightedExpenseId={highlightedExpenseId}
           />
@@ -15703,7 +15828,7 @@ export default function MobilePrototype({
             cf={cf}
             setCf={setCf}
             onOpen={openExpense}
-            onDelete={deleteExpenseDirectly}
+            onDelete={deleteExpense}
             onSkip={skipRecurringExpense}
             onOpenTransaction={openTransaction}
             onDeleteTransaction={deleteTransaction}
@@ -15732,7 +15857,7 @@ export default function MobilePrototype({
             onTab={nav}
             onOpenExpense={openExpense}
             onOpenTransaction={openTransaction}
-            onDeleteExpense={deleteExpenseDirectly}
+            onDeleteExpense={deleteExpense}
             onDeleteTransaction={deleteTransaction}
             onLockedCardNotice={handleAccountsLockedCard}
             onAddExpense={handleAccountsAddExpense}
@@ -16128,18 +16253,14 @@ export default function MobilePrototype({
       )}
 
       <ConfirmationModal
-        isOpen={Boolean(confirmDeleteExpense)}
-        title="Delete Expense?"
-        message={
-          confirmDeleteExpense
-            ? `Are you sure you want to delete "${confirmDeleteExpense.desc || "this expense"}"${confirmDeleteExpense.amt != null ? ` (${M(confirmDeleteExpense.amt)})` : ""}?`
-            : ""
-        }
-        confirmLabel="Yes, Delete"
+        isOpen={Boolean(confirmDeleteTarget)}
+        title={confirmDeleteTarget?.title || "Are you sure?"}
+        message={confirmDeleteTarget?.message || ""}
+        confirmLabel={confirmDeleteTarget?.confirmLabel || "Yes, Delete"}
         cancelLabel="Cancel"
-        isDestructive={true}
-        onConfirm={confirmExecuteDeleteExpense}
-        onCancel={() => setConfirmDeleteExpense(null)}
+        isDestructive={confirmDeleteTarget?.isDestructive ?? true}
+        onConfirm={confirmExecuteDelete}
+        onCancel={cancelConfirmDelete}
       />
 
       {toastMsg && (
