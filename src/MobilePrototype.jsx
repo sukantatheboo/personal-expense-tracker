@@ -742,7 +742,6 @@ const ExpenseRow = memo(function ExpenseRow({
   onOpen,
   onDelete,
   onSkip,
-  onDuplicate,
   onOpenTransaction,
   onDeleteTransaction,
   suggestion = "",
@@ -762,31 +761,22 @@ const ExpenseRow = memo(function ExpenseRow({
   const pointerRef = useRef(null);
   const rowRef = useRef(null);
   const shellRef = useRef(null);
-  const holdTimerRef = useRef();
   const swipeTimerRef = useRef();
   const collapseTimerRef = useRef();
   const closeTimerRef = useRef();
-  const duplicatePressTimerRef = useRef();
   const suppressClickTimerRef = useRef();
   const suppressClickRef = useRef(false);
   const dragFrameRef = useRef(null);
   const pendingOffsetRef = useRef(0);
   const [swipe, setSwipe] = useState({ offset: 0, phase: "idle" });
-  const [duplicatePress, setDuplicatePress] = useState(false);
   const swipeRef = useRef(swipe);
   const canDelete = Boolean(isTx ? onDeleteTransaction || onDelete : onDelete);
-  const canDuplicate = Boolean(onDuplicate && !isTx);
   const canQuickEdit = Boolean(isTx ? onOpenTransaction || onOpen : onOpen);
-  const canSwipeRight = canDuplicate || canQuickEdit;
+  const canSwipeRight = canQuickEdit;
 
   const updateSwipe = (next) => {
     swipeRef.current = next;
     setSwipe(next);
-  };
-
-  const clearHoldTimer = () => {
-    clearTimeout(holdTimerRef.current);
-    holdTimerRef.current = undefined;
   };
 
   const suppressNextClick = () => {
@@ -839,32 +829,12 @@ const ExpenseRow = memo(function ExpenseRow({
 
   const executeRightSwipeAction = useCallback(() => {
     springRowClosed();
-    if (canDuplicate) {
-      const duplicated = onDuplicate(e);
-      if (duplicated !== false) {
-        triggerHaptic("medium");
-        setDuplicatePress(true);
-        clearTimeout(duplicatePressTimerRef.current);
-        duplicatePressTimerRef.current = setTimeout(
-          () => setDuplicatePress(false),
-          520,
-        );
-      }
-    } else if (canQuickEdit) {
+    if (canQuickEdit) {
       triggerHaptic("selection");
       if (isTx && onOpenTransaction) onOpenTransaction(e.id);
       else onOpen?.(e.id);
     }
-  }, [
-    canDuplicate,
-    canQuickEdit,
-    e,
-    isTx,
-    onDuplicate,
-    onOpen,
-    onOpenTransaction,
-    springRowClosed,
-  ]);
+  }, [canQuickEdit, e.id, isTx, onOpen, onOpenTransaction, springRowClosed]);
 
   // Senior Native Dev Swipe-to-Delete Pipeline
   const executeDeleteAnimation = useCallback(
@@ -919,11 +889,9 @@ const ExpenseRow = memo(function ExpenseRow({
 
   useEffect(
     () => () => {
-      clearHoldTimer();
       clearTimeout(swipeTimerRef.current);
       clearTimeout(collapseTimerRef.current);
       clearTimeout(closeTimerRef.current);
-      clearTimeout(duplicatePressTimerRef.current);
       clearTimeout(suppressClickTimerRef.current);
       if (dragFrameRef.current) {
         cancelAnimationFrame(dragFrameRef.current);
@@ -967,7 +935,6 @@ const ExpenseRow = memo(function ExpenseRow({
     ) {
       return;
     }
-    clearHoldTimer();
     clearTimeout(swipeTimerRef.current);
     clearTimeout(collapseTimerRef.current);
     clearTimeout(closeTimerRef.current);
@@ -992,8 +959,6 @@ const ExpenseRow = memo(function ExpenseRow({
       velocityX: 0,
       startedAt: now,
       width,
-      moved: false,
-      longPressTriggered: false,
       horizontal: false,
       vertical: false,
       draggingStateApplied: false,
@@ -1004,41 +969,17 @@ const ExpenseRow = memo(function ExpenseRow({
     };
     pendingOffsetRef.current = initialOffset;
     suppressClickRef.current = false;
-
-    if (onDuplicate && !isTx) {
-      holdTimerRef.current = setTimeout(() => {
-        const gesture = pointerRef.current;
-        if (!gesture || gesture.moved) return;
-        gesture.longPressTriggered = true;
-        suppressClickRef.current = true;
-        clearTimeout(suppressClickTimerRef.current);
-        const duplicated = onDuplicate(e);
-        if (duplicated === false) return;
-        triggerHaptic("medium");
-        setDuplicatePress(true);
-        clearTimeout(duplicatePressTimerRef.current);
-        duplicatePressTimerRef.current = setTimeout(
-          () => setDuplicatePress(false),
-          520,
-        );
-      }, 560);
-    }
   };
 
   const moveGesture = (event) => {
     const gesture = pointerRef.current;
-    if (!gesture || gesture.longPressTriggered || gesture.vertical) return;
+    if (!gesture || gesture.vertical) return;
     if (gesture.pointerId !== event.pointerId) return;
 
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
     const absDx = Math.abs(dx);
     const absDy = Math.abs(dy);
-
-    if (absDx > 6 || absDy > 6) {
-      gesture.moved = true;
-      clearHoldTimer();
-    }
 
     if (!gesture.horizontal && (canDelete || canSwipeRight)) {
       if (
@@ -1138,7 +1079,6 @@ const ExpenseRow = memo(function ExpenseRow({
   };
 
   const endGesture = (event) => {
-    clearHoldTimer();
     if (dragFrameRef.current) {
       cancelAnimationFrame(dragFrameRef.current);
       dragFrameRef.current = null;
@@ -1266,22 +1206,22 @@ const ExpenseRow = memo(function ExpenseRow({
           : "Balance adjustment")
     : e.desc || "Untitled expense";
 
-  const gestureHint =
-    canDelete && (onDuplicate || isTx)
-      ? e.rec
-        ? "Tap to edit, swipe left to skip this occurrence, or swipe right to duplicate."
-        : isTx
-          ? canQuickEdit
-            ? "Tap to edit, swipe left to delete, or swipe right to edit."
-            : "Tap to edit or swipe left to delete."
-          : "Tap to edit, swipe left to delete, or swipe right to duplicate."
+  const gestureHint = canDelete
+    ? e.rec
+      ? canQuickEdit
+        ? "Tap to edit, swipe left to skip this occurrence, or swipe right to edit."
+        : "Tap to edit or swipe left to skip this occurrence."
+      : canQuickEdit
+        ? "Tap to edit, swipe left to delete, or swipe right to edit."
+        : "Tap to edit or swipe left to delete."
+    : canQuickEdit
+      ? "Tap to edit or swipe right to edit."
       : "Tap to edit.";
 
   const rowClasses = [
     "ri",
     "expense-row",
     isNew && "is-new",
-    duplicatePress && "is-duplicate-press",
     swipe.phase === "dragging" && "is-swipe-dragging",
     swipe.phase === "revealed" && "is-swipe-revealed",
     ["deleting", "collapsing"].includes(swipe.phase) && "is-swipe-deleting",
@@ -1310,11 +1250,6 @@ const ExpenseRow = memo(function ExpenseRow({
           if (canDelete) {
             event.preventDefault();
             executeDeleteAnimation();
-          }
-        } else if (event.key === "d" || event.key === "D") {
-          if (onDuplicate && !isTx && !event.metaKey && !event.ctrlKey) {
-            event.preventDefault();
-            onDuplicate(e);
           }
         }
       }}
@@ -1422,16 +1357,16 @@ const ExpenseRow = memo(function ExpenseRow({
       ref={shellRef}
       className={`expense-swipe-shell${swipe.phase === "dragging" ? " is-dragging" : ""}${swipe.phase === "revealed" ? " is-revealed" : ""}${swipe.phase === "closing" ? " is-closing" : ""}${["deleting", "collapsing"].includes(swipe.phase) ? " is-deleting" : ""}${swipe.phase === "collapsing" ? " is-collapsing" : ""}${e.rec ? " is-skip-shell" : ""}${swipe.offset > 0 ? " is-right-swipe" : ""}`}
     >
-      {/* Left-to-Right Swipe Action Button (Duplicate / Edit) */}
+      {/* Left-to-Right Swipe Action Button (Edit) */}
       {canSwipeRight && (
         <button
-          className={`expense-swipe-delete is-left ${canDuplicate ? "is-duplicate" : "is-edit"}`}
+          className="expense-swipe-delete is-left is-edit"
           type="button"
           tabIndex={swipe.phase === "revealed" && swipe.offset > 0 ? 0 : -1}
           inert={
             !(swipe.phase === "revealed" && swipe.offset > 0) ? true : undefined
           }
-          aria-label={canDuplicate ? `Duplicate ${title}` : `Edit ${title}`}
+          aria-label={`Edit ${title}`}
           onClick={(event) => {
             event.stopPropagation();
             event.currentTarget.blur();
@@ -1439,16 +1374,9 @@ const ExpenseRow = memo(function ExpenseRow({
           }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            {canDuplicate ? (
-              <>
-                <rect x="9" y="9" width="11" height="11" rx="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </>
-            ) : (
-              <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            )}
+            <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
           </svg>
-          <span>{canDuplicate ? "Repeat" : "Edit"}</span>
+          <span>Edit</span>
         </button>
       )}
 
@@ -2817,7 +2745,6 @@ const Home = memo(function Home({
   onOpen,
   onDelete,
   onSkip,
-  onDuplicate,
   highlightedExpenseId,
 }) {
   const [currentTime, setCurrentTime] = useState(() => new Date());
@@ -3240,7 +3167,6 @@ const Home = memo(function Home({
                 onOpen={onOpen}
                 onDelete={onDelete}
                 onSkip={onSkip}
-                onDuplicate={onDuplicate}
                 suggestion={
                   e.cat === "Savings"
                     ? ""
@@ -3274,7 +3200,6 @@ const Activity = memo(function Activity({
   onOpen,
   onDelete,
   onSkip,
-  onDuplicate,
   onOpenTransaction,
   onDeleteTransaction,
   searchRef,
@@ -4165,7 +4090,6 @@ const Activity = memo(function Activity({
                       onOpen={onOpen}
                       onDelete={onDelete}
                       onSkip={onSkip}
-                      onDuplicate={onDuplicate}
                       onOpenTransaction={onOpenTransaction}
                       onDeleteTransaction={onDeleteTransaction}
                       suggestion={
@@ -4202,7 +4126,6 @@ const Accounts = memo(function Accounts({
   onOpenTransaction,
   onDeleteExpense,
   onDeleteTransaction,
-  onDuplicateExpense,
   onLockedCardNotice,
   onAddExpense,
   initialSelectedAccount,
@@ -4675,14 +4598,6 @@ const Accounts = memo(function Accounts({
                   onOpenTransaction={onOpenTransaction}
                   onDelete={onDeleteExpense}
                   onDeleteTransaction={onDeleteTransaction}
-                  onDuplicate={
-                    event.sourceType === "expense"
-                      ? () => {
-                          const orig = S.exp.find((x) => x.id === event.id);
-                          return orig ? onDuplicateExpense?.(orig) : false;
-                        }
-                      : undefined
-                  }
                   isNew={
                     highlightedExpenseId === event.id ||
                     highlightedTransactionId === event.id
@@ -14787,55 +14702,6 @@ export default function MobilePrototype({
     triggerHaptic("warning");
     toast("Skipped this recurring occurrence", undo);
   };
-  const duplicateExpense = (expense) => {
-    const targetCard = expense?.acct
-      ? cards.find((c) => c.id === expense.acct)
-      : null;
-    if (targetCard?.frozen) {
-      triggerHaptic("warning");
-      toast(
-        `${targetCard.name || "This card"} is locked. Unlock it in Card Options first.`,
-      );
-      return false;
-    }
-    if (expense?.cat === "Savings") {
-      const savingsId = getSavingsAccountId(cards);
-      const savingsCard = savingsId
-        ? cards.find((c) => c.id === savingsId)
-        : null;
-      if (savingsCard?.frozen) {
-        triggerHaptic("warning");
-        toast(
-          `${savingsCard.name || "This card"} is locked. Unlock it in Card Options first.`,
-        );
-        return false;
-      }
-    }
-    const targetDate = expense?.date || ld();
-    const saved = onExpenseSave({
-      description: expense?.desc || "Expense",
-      amount: expense?.amt,
-      category: expense?.cat || "Other",
-      date: targetDate,
-      account: expense?.acct,
-      interval: "none",
-    });
-    if (!saved) {
-      toast("Could not duplicate this expense.");
-      return false;
-    }
-    if (typeof saved === "object" && saved.expenseId) {
-      clearTimeout(highlightTimer.current);
-      setHighlightedExpenseId(saved.expenseId);
-      highlightTimer.current = setTimeout(
-        () => setHighlightedExpenseId(null),
-        1500,
-      );
-    }
-    triggerHaptic("success");
-    toast("Expense duplicated");
-    return true;
-  };
   const updateExpense = (id, form) => {
     const amount = parseAmount(form.amt);
     const isSavings = form.cat === "Savings";
@@ -15817,7 +15683,6 @@ export default function MobilePrototype({
             onOpen={openExpense}
             onDelete={deleteExpenseDirectly}
             onSkip={skipRecurringExpense}
-            onDuplicate={duplicateExpense}
             highlightedExpenseId={highlightedExpenseId}
           />
         </div>
@@ -15840,7 +15705,6 @@ export default function MobilePrototype({
             onOpen={openExpense}
             onDelete={deleteExpenseDirectly}
             onSkip={skipRecurringExpense}
-            onDuplicate={duplicateExpense}
             onOpenTransaction={openTransaction}
             onDeleteTransaction={deleteTransaction}
             searchRef={activitySearchRef}
@@ -15870,7 +15734,6 @@ export default function MobilePrototype({
             onOpenTransaction={openTransaction}
             onDeleteExpense={deleteExpenseDirectly}
             onDeleteTransaction={deleteTransaction}
-            onDuplicateExpense={duplicateExpense}
             onLockedCardNotice={handleAccountsLockedCard}
             onAddExpense={handleAccountsAddExpense}
             initialSelectedAccount={
