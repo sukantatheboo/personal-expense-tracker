@@ -11704,10 +11704,10 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 
 .mobile-prototype .plans-pace-card .section-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 800;
   line-height: 1.25;
-  color: #131419;
+  color: var(--ink, #131419);
   letter-spacing: -0.02em;
 }
 
@@ -11717,10 +11717,10 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 }
 
 .mobile-prototype .plans-pace-subtitle {
-  margin: 4px 0 0;
-  color: #8e95a2;
-  font-size: 14px;
-  font-weight: 500;
+  margin: 2px 0 0;
+  color: var(--mut, #626e66);
+  font-size: 12.5px;
+  font-weight: 600;
   line-height: 1.35;
 }
 
@@ -11735,11 +11735,13 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 .mobile-prototype .pace-pill {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 4px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -11760,18 +11762,18 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 
 /* Expected-pace comparison readout */
 .mobile-prototype .plans-pace-variance {
-  margin-top: 16px;
+  margin-top: 14px;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
 }
 
 .mobile-prototype .plans-pace-hero-num {
-  font-size: 29px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: #131419;
+  color: var(--ink, #131419);
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
@@ -11782,21 +11784,22 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 }
 
 .mobile-prototype .plans-pace-hero-label {
-  font-size: 14px;
-  font-weight: 500;
-  color: #8e95a2;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--mut, #626e66);
+  line-height: 1.3;
 }
 
-/* Progress bar: 12px thick, fully rounded, dark track #131419, lime fill #D9F36B, 6x22px white pill marker */
+/* Progress bar: 12px thick, fully rounded, dark grey track #2B2C30, lime fill #D9F36B, 6x22px white pill marker */
 .mobile-prototype .plans-pace-bar-block {
-  margin-top: 16px;
+  margin-top: 15px;
 }
 
 .mobile-prototype .plans-pace-track {
   position: relative;
   height: 12px;
   border-radius: 999px;
-  background: #131419;
+  background: #2b2c30;
   overflow: visible;
 }
 
@@ -11822,25 +11825,29 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
   height: 22px;
   border-radius: 999px;
   background: #ffffff;
-  outline: 2px solid #131419;
+  box-shadow: 0 0 0 2px #2b2c30;
   transform: translate(-50%, -50%);
   box-sizing: border-box;
   z-index: 2;
 }
 
 .mobile-prototype .plans-pace-captions {
-  margin-top: 8px;
+  margin-top: 9px;
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
-  font-weight: 500;
-  color: #8e95a2;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut, #626e66);
   font-variant-numeric: tabular-nums;
+  line-height: 1.3;
 }
 
 /* Burn vs Target Tiles: Light off-white fill (#F6F5F1), 1px border (#E5E4DF), 16px radius */
 .mobile-prototype .plans-burn-grid {
-  margin-top: 16px;
+  margin-top: 15px;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -11850,10 +11857,11 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
   background: #f6f5f1;
   border: 1px solid #e5e4df;
   border-radius: 16px;
-  padding: 14px 16px;
+  padding: 13px 14px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
+  min-width: 0;
 }
 
 :root[data-theme="dark"] .mobile-prototype .plans-burn-tile,
@@ -11863,17 +11871,22 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 }
 
 .mobile-prototype .plans-burn-label {
-  font-size: 14px;
-  font-weight: 500;
-  color: #8e95a2;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut, #626e66);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mobile-prototype .plans-burn-val {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 800;
-  color: #131419;
+  color: var(--ink, #131419);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 :root[data-theme="dark"] .mobile-prototype .plans-burn-val,
@@ -11882,9 +11895,9 @@ html[data-platform="android"][data-android-privacy-blur="1"] .mobile-prototype:n
 }
 
 .mobile-prototype .plans-burn-val small {
-  font-size: 13px;
-  font-weight: 500;
-  color: #8e95a2;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut, #626e66);
   margin-left: 2px;
 }
 

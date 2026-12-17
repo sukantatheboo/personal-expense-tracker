@@ -5637,8 +5637,9 @@ const Plans = memo(function Plans({
       : daysInMonth;
     const daysPassed = Math.max(1, currentDay);
     const expectedSpent = (b / daysInMonth) * daysPassed;
+    const expectedByTodayRounded = Math.round(expectedSpent);
     const paceDiff = round2(t - expectedSpent);
-    const roundedPaceDiff = Math.round(paceDiff);
+    const roundedPaceDiff = Math.round(t) - expectedByTodayRounded;
     const currentDailyBurn = Math.round(t / daysPassed);
     const dailyTarget = Math.round(b / daysInMonth);
     const budgetUsedPct = Math.min(100, Math.max(0, (t / b) * 100));
@@ -5651,6 +5652,7 @@ const Plans = memo(function Plans({
       currentDay,
       daysPassed,
       expectedSpent,
+      expectedByToday: expectedByTodayRounded,
       paceDiff,
       roundedPaceDiff,
       currentDailyBurn,
@@ -5659,10 +5661,12 @@ const Plans = memo(function Plans({
       targetDailyPace: dailyTarget,
       budgetUsedPct,
       timeElapsedPct,
-      isOverPace: t > b || paceDiff > dailyTarget,
+      isOverPace: t > b || roundedPaceDiff > dailyTarget,
       isNearPace:
         t <= b &&
-        (budgetUsedPct >= 85 || (paceDiff > 0 && paceDiff <= dailyTarget)),
+        roundedPaceDiff >= 0 &&
+        roundedPaceDiff <= dailyTarget &&
+        (budgetUsedPct >= 85 || roundedPaceDiff > 0),
       isUnderPace: t <= b && roundedPaceDiff < 0,
     };
   }
@@ -5672,9 +5676,9 @@ const Plans = memo(function Plans({
   const overBudget = b > 0 && t > b;
   const pctUsed = b > 0 ? (t / b) * 100 : 0;
   const spentPct = b > 0 ? Math.min(100, pctUsed) : 0;
-  const expectedByToday = velocity ? Math.round(velocity.expectedSpent) : 0;
+  const expectedByToday = velocity ? velocity.expectedByToday : 0;
   const expectedPct = b > 0 ? Math.min(100, (expectedByToday / b) * 100) : 0;
-  const paceDiffAbs = velocity ? Math.round(Math.abs(velocity.paceDiff)) : 0;
+  const paceDiffAbs = velocity ? Math.abs(velocity.roundedPaceDiff) : 0;
   const ringStrokeColor = overBudget
     ? "#e11d48"
     : pctUsed >= 85
@@ -6503,11 +6507,11 @@ const Plans = memo(function Plans({
                       {fmt(paceDiffAbs)}
                     </strong>
                     <span className="plans-pace-hero-label">
-                      {velocity.paceDiff > 0
-                        ? "ahead of expected spend"
-                        : velocity.paceDiff < 0
-                          ? "under expected spend by today"
-                          : "right on expected pace"}
+                      {velocity.roundedPaceDiff > 0
+                        ? "ahead of pace"
+                        : velocity.roundedPaceDiff < 0
+                          ? "under pace"
+                          : "on target pace"}
                     </span>
                   </div>
 
@@ -6519,30 +6523,28 @@ const Plans = memo(function Plans({
                       />
                       <div
                         className="plans-pace-marker"
-                        style={{ left: `${expectedPct}%` }}
+                        style={{
+                          left: `clamp(3px, ${expectedPct}%, calc(100% - 3px))`,
+                        }}
                         title={`Expected by today: ${fmt(expectedByToday)}`}
                       />
                     </div>
                     <div className="plans-pace-captions">
                       <span>Spent {fmt(t)}</span>
-                      <span>Expected by today · {fmt(expectedByToday)}</span>
+                      <span>Expected · {fmt(expectedByToday)}</span>
                     </div>
                   </div>
 
                   <div className="plans-burn-grid">
                     <div className="plans-burn-tile">
-                      <span className="plans-burn-label">
-                        Actual daily burn
-                      </span>
+                      <span className="plans-burn-label">Daily burn</span>
                       <strong className="plans-burn-val">
                         {fmt(Math.round(velocity.actualDailyBurn))}
                         <small>/day</small>
                       </strong>
                     </div>
                     <div className="plans-burn-tile">
-                      <span className="plans-burn-label">
-                        Target daily pace
-                      </span>
+                      <span className="plans-burn-label">Daily target</span>
                       <strong className="plans-burn-val">
                         {fmt(Math.round(velocity.targetDailyPace))}
                         <small>/day</small>
