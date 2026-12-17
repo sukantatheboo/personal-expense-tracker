@@ -2807,7 +2807,7 @@ const WhereItWentCard = memo(
     ),
 );
 
-function Home({
+const Home = memo(function Home({
   S,
   profile,
   onShift,
@@ -2833,22 +2833,66 @@ function Home({
   const shouldShowBanner = isPastMonth || (isCurrentMonth && isNewMonthWindow);
   const bannerMonth = isPastMonth ? monthKey : previousMonthKey;
   const round2 = (val) => Math.round((Number(val) || 0) * 100) / 100;
-  const total = round2(tot(S, monthKey));
-  const saved = round2(
-    monthExp(S)
-      .filter((expense) => expense.cat === "Savings" && expense.amt != null)
-      .reduce((sum, expense) => sum + expense.amt, 0),
-  );
-  const t = round2(total - saved);
-  const previousMonth = shift(monthKey, -1);
-  const previousSaved = round2(
-    monthExp({ ...S, m: previousMonth })
-      .filter((expense) => expense.cat === "Savings" && expense.amt != null)
-      .reduce((sum, expense) => sum + expense.amt, 0),
-  );
-  const p = round2(tot(S, previousMonth) - previousSaved);
+  const {
+    total,
+    saved,
+    t,
+    p,
+    d,
+    list,
+    cs,
+    topCategory,
+    nx,
+  } = useMemo(() => {
+    const curTotal = round2(tot(S, monthKey));
+    const curList = monthExp(S);
+    const curSaved = round2(
+      curList
+        .filter((expense) => expense.cat === "Savings" && expense.amt != null)
+        .reduce((sum, expense) => sum + expense.amt, 0),
+    );
+    const netSpent = round2(curTotal - curSaved);
+    const prevMonth = shift(monthKey, -1);
+    const prevSaved = round2(
+      monthExp({ ...S, m: prevMonth })
+        .filter((expense) => expense.cat === "Savings" && expense.amt != null)
+        .reduce((sum, expense) => sum + expense.amt, 0),
+    );
+    const prevNet = round2(tot(S, prevMonth) - prevSaved);
+    const byCat = {};
+    curList.forEach((e) => {
+      if (e.amt == null || e.cat === "Other" || !CAT[e.cat]) return;
+      byCat[e.cat] = round2((byCat[e.cat] || 0) + e.amt);
+    });
+    const namedCategoryTotal = round2(
+      Object.values(byCat).reduce((sum, value) => sum + value, 0),
+    );
+    const otherTotal = Math.max(0, round2(curTotal - namedCategoryTotal));
+    if (otherTotal > 0) byCat.Other = otherTotal;
+    const sortedCats = Object.entries(byCat).sort((x, y) => y[1] - x[1]);
+    const topCat = sortedCats.find(([category]) => category !== "Savings");
+    const activeRecurring = (S?.rec || []).filter(
+      (r) => r?.on && typeof r?.next === "string",
+    );
+    const upcomingRecurring = activeRecurring.filter((r) => r.next >= todayStr);
+    const nextRec = (
+      upcomingRecurring.length > 0 ? upcomingRecurring : activeRecurring
+    ).sort((x, y) =>
+      String(x?.next || "").localeCompare(String(y?.next || "")),
+    )[0];
+    return {
+      total: curTotal,
+      saved: curSaved,
+      t: netSpent,
+      p: prevNet,
+      d: round2(netSpent - prevNet),
+      list: curList,
+      cs: sortedCats,
+      topCategory: topCat,
+      nx: nextRec,
+    };
+  }, [S, monthKey, todayStr]);
   const b = S?.bud?.[monthKey] || 0;
-  const d = round2(t - p);
   const overBudget = b > 0 && t > b;
   let homeVelocity = null;
   if (b > 0 && isCurrentMonth) {
@@ -2879,28 +2923,6 @@ function Home({
       isOverPace: t > b || roundedPaceDiff > 0,
     };
   }
-  const list = monthExp(S);
-  const by = {};
-  list.forEach((e) => {
-    if (e.amt == null || e.cat === "Other" || !CAT[e.cat]) return;
-    by[e.cat] = round2((by[e.cat] || 0) + e.amt);
-  });
-  const namedCategoryTotal = round2(
-    Object.values(by).reduce((sum, value) => sum + value, 0),
-  );
-  const otherTotal = Math.max(0, round2(total - namedCategoryTotal));
-  if (otherTotal > 0) by.Other = otherTotal;
-  const cs = Object.entries(by).sort((x, y) => y[1] - x[1]);
-  const topCategory = cs.find(([category]) => category !== "Savings");
-  const activeRecurring = (S?.rec || []).filter(
-    (r) => r?.on && typeof r?.next === "string",
-  );
-  const upcomingRecurring = activeRecurring.filter((r) => r.next >= todayStr);
-  const nx = (
-    upcomingRecurring.length > 0 ? upcomingRecurring : activeRecurring
-  ).sort((x, y) =>
-    String(x?.next || "").localeCompare(String(y?.next || "")),
-  )[0];
   const h = currentTime.getHours();
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentTime(new Date()), 60_000);
@@ -3239,9 +3261,9 @@ function Home({
       </div>
     </>
   );
-}
+});
 
-function Activity({
+const Activity = memo(function Activity({
   S,
   onShift,
   onScrollToTop,
@@ -3386,12 +3408,18 @@ function Activity({
   }, [allMonthItems, feedType, monthExpenses, monthTransactions]);
 
   // Counts for Quick Filter Badges
-  const needsAmountCount = monthExpenses.filter((e) => e.amt == null).length;
-  const recurringCount = monthExpenses.filter((e) => Boolean(e.rec)).length;
-  const cashCount = targetScopeItems.filter((item) => isItemCash(item)).length;
-  const highValueCount = targetScopeItems.filter(
-    (item) => Number(item.amt || 0) >= 1000,
-  ).length;
+  const { needsAmountCount, recurringCount, cashCount, highValueCount } =
+    useMemo(
+      () => ({
+        needsAmountCount: monthExpenses.filter((e) => e.amt == null).length,
+        recurringCount: monthExpenses.filter((e) => Boolean(e.rec)).length,
+        cashCount: targetScopeItems.filter((item) => isItemCash(item)).length,
+        highValueCount: targetScopeItems.filter(
+          (item) => Number(item.amt || 0) >= 1000,
+        ).length,
+      }),
+      [monthExpenses, targetScopeItems, isItemCash],
+    );
 
   const round2 = (val) => Math.round((Number(val) || 0) * 100) / 100;
 
@@ -4159,10 +4187,11 @@ function Activity({
       </div>
     </div>
   );
-}
+});
 
-function Accounts({
+const Accounts = memo(function Accounts({
   S,
+  balances: precomputedBalances,
   onTx,
   onAddCardClick,
   onOpenCardOptions,
@@ -4226,8 +4255,16 @@ function Accounts({
         : rawCards,
     [rawCards, explicitCashCard, hasCashActivity, S?.start?.cash],
   );
+  const accountBalances = useMemo(
+    () => computeAccountBalances(cards, S?.start, S?.exp, S?.tx),
+    [cards, S?.start, S?.exp, S?.tx],
+  );
   const savingsAccountId = getSavingsAccountId(cards);
-  const balances = Object.fromEntries(cards.map((c) => [c.id, bal(S, c.id)]));
+  const balances = useMemo(() => {
+    if (precomputedBalances) return precomputedBalances;
+    return computeAccountBalances(cards, S?.start, S?.exp, S?.tx)
+      .currentBalances;
+  }, [precomputedBalances, cards, S?.start, S?.exp, S?.tx]);
   const [selectedAccount, setSelectedAccount] = useState(() => {
     if (
       initialSelectedAccount &&
@@ -4238,7 +4275,18 @@ function Accounts({
     return cards[0]?.id || "";
   });
   const [showAllTx, setShowAllTx] = useState(false);
-  const [deckDragY, setDeckDragY] = useState(0);
+  const reactiveBodyRef = useRef(null);
+  const handleDeckDragOffset = useCallback((dy) => {
+    const el = reactiveBodyRef.current;
+    if (!el) return;
+    if (dy !== 0) {
+      el.classList.add("is-dragging");
+      el.style.transform = `translate3d(0, ${dy < 0 ? dy * 0.35 : dy * 0.15}px, 0)`;
+    } else {
+      el.classList.remove("is-dragging");
+      el.style.transform = "";
+    }
+  }, []);
   const prevCardCountRef = useRef(rawCards.length);
 
   useEffect(() => {
@@ -4542,20 +4590,14 @@ function Accounts({
         onSelectCard={chooseAccount}
         onAddCardClick={onAddCardClick}
         onOpenCardDetails={(card) => card && onOpenCardOptions?.(card.id)}
-        onDragOffsetChange={setDeckDragY}
+        onDragOffsetChange={handleDeckDragOffset}
         showDots={false}
       />
 
       {/* Reactive Layout Reflow: Quick Actions & Transactions translate in tandem with card gesture */}
       <div
-        className={`accounts-reactive-body${deckDragY !== 0 ? " is-dragging" : ""}`}
-        style={
-          deckDragY !== 0
-            ? {
-                transform: `translate3d(0, ${deckDragY < 0 ? deckDragY * 0.35 : deckDragY * 0.15}px, 0)`,
-              }
-            : undefined
-        }
+        ref={reactiveBodyRef}
+        className="accounts-reactive-body"
       >
         <QuickActionsRow
           activeDotIndex={resolvedActiveIndex}
@@ -4708,7 +4750,7 @@ function Accounts({
       </div>
     </>
   );
-}
+});
 
 const RECURRING_FREQUENCIES = {
   weekly: { factor: 52 / 12, suffix: "/wk" },
@@ -5563,7 +5605,7 @@ function RecurringPlansView({
   );
 }
 
-function Plans({
+const Plans = memo(function Plans({
   S,
   plan,
   setPlan,
@@ -6536,7 +6578,7 @@ function Plans({
       </div>
     </div>
   );
-}
+});
 
 /* ───────────── sheets ───────────── */
 function AddSheet({
@@ -13724,6 +13766,10 @@ export default function MobilePrototype({
         : rawCards,
     [rawCards, explicitCashCard, hasCashActivity, S?.start?.cash],
   );
+  const accountBalances = useMemo(
+    () => computeAccountBalances(cards, S?.start, S?.exp, S?.tx),
+    [cards, S?.start, S?.exp, S?.tx],
+  );
   const [preferredAccount, setPreferredAccount] = useState(() => {
     try {
       const stored = localStorage.getItem(
@@ -14298,13 +14344,32 @@ export default function MobilePrototype({
     const viewport = window.visualViewport;
     const root = mobileRootRef.current;
     let frame = 0;
+    let lastViewportWidth = viewport?.width ?? window.innerWidth;
     baseViewportHeightRef.current = Math.max(
       window.innerHeight,
       document.documentElement.clientHeight,
       viewport?.height || 0,
     );
 
+    const resetBaseViewportHeight = () => {
+      const visibleHeight = viewport?.height ?? window.innerHeight;
+      const visibleTop = Math.max(0, viewport?.offsetTop ?? 0);
+      lastViewportWidth = viewport?.width ?? window.innerWidth;
+      baseViewportHeightRef.current = Math.max(
+        window.innerHeight,
+        document.documentElement.clientHeight,
+        visibleHeight + visibleTop,
+      );
+    };
+
     const syncViewport = () => {
+      const currentWidth = viewport?.width ?? window.innerWidth;
+      if (
+        detectMobilePlatform() === "android" &&
+        Math.abs(currentWidth - lastViewportWidth) > 40
+      ) {
+        resetBaseViewportHeight();
+      }
       const visibleHeight = viewport?.height ?? window.innerHeight;
       const visibleTop = Math.max(0, viewport?.offsetTop ?? 0);
       const documentHeight = Math.max(
@@ -14343,6 +14408,12 @@ export default function MobilePrototype({
       if (frame) window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(syncViewport);
     };
+    const handleOrientationChange = () => {
+      if (detectMobilePlatform() === "android") {
+        resetBaseViewportHeight();
+      }
+      scheduleViewportSync();
+    };
     let blurTimer1 = 0;
     let blurTimer2 = 0;
     const handleFocusOut = () => {
@@ -14363,6 +14434,7 @@ export default function MobilePrototype({
     viewport?.addEventListener("resize", scheduleViewportSync);
     viewport?.addEventListener("scroll", scheduleViewportSync);
     window.addEventListener("resize", scheduleViewportSync);
+    window.addEventListener("orientationchange", handleOrientationChange);
     document.addEventListener("focusin", scheduleViewportSync);
     document.addEventListener("focusout", handleFocusOut);
     return () => {
@@ -14372,6 +14444,7 @@ export default function MobilePrototype({
       viewport?.removeEventListener("resize", scheduleViewportSync);
       viewport?.removeEventListener("scroll", scheduleViewportSync);
       window.removeEventListener("resize", scheduleViewportSync);
+      window.removeEventListener("orientationchange", handleOrientationChange);
       document.removeEventListener("focusin", scheduleViewportSync);
       document.removeEventListener("focusout", handleFocusOut);
     };
@@ -14457,7 +14530,7 @@ export default function MobilePrototype({
     sheetTriggerCandidateRef.current =
       button && !button.closest(".sh") ? button : null;
   };
-  const openSheet = (nextSheet) => {
+  const openSheet = useCallback((nextSheet) => {
     clearTimeout(sheetCloseTimer.current);
     sheetCloseTimer.current = null;
     sheetCloseCleanupRef.current?.();
@@ -14483,7 +14556,7 @@ export default function MobilePrototype({
     setSheetExitFromTransform("translate3d(0, 0, 0)");
     setSheetExitFromOpacity("1");
     setSheet(nextSheet);
-  };
+  }, []);
   const nav = useCallback(
     (t) => {
       if (t === tab && !appSettingsOpen && !profileSettingsOpen) {
@@ -14509,10 +14582,59 @@ export default function MobilePrototype({
     },
     [tab, appSettingsOpen, profileSettingsOpen, scrollToTop, getActiveScroller],
   );
-  const openExpense = (id) => openSheet({ type: "det", id });
-  const openTransaction = (id) => openSheet({ type: "txDet", id });
-  const openRecurring = (id) => openSheet({ type: "recDet", id });
-  const openBudget = () => openSheet({ type: "bud" });
+  const openExpense = useCallback((id) => openSheet({ type: "det", id }), [openSheet]);
+  const openTransaction = useCallback((id) => openSheet({ type: "txDet", id }), [openSheet]);
+  const openRecurring = useCallback((id) => openSheet({ type: "recDet", id }), [openSheet]);
+  const openBudget = useCallback(() => openSheet({ type: "bud" }), [openSheet]);
+  const handleHomeTab = useCallback(
+    (nextTab) => {
+      if (nextTab === "activity") {
+        setCf("");
+        setQ("");
+      }
+      nav(nextTab);
+    },
+    [nav],
+  );
+  const handleHomeCategory = useCallback(
+    (category) => {
+      setCf(category);
+      setQ("");
+      nav("activity");
+    },
+    [nav],
+  );
+  const handleAccountsTx = useCallback(
+    (t, acct) => openSheet({ type: "tx", t, acct }),
+    [openSheet],
+  );
+  const handleAccountsAddCard = useCallback(
+    () => openSheet({ type: "addCard" }),
+    [openSheet],
+  );
+  const handleAccountsCardOptions = useCallback(
+    (cardId) => openSheet({ type: "cardOptions", cardId }),
+    [openSheet],
+  );
+  const handleAccountsLockedCard = useCallback(
+    (cardName) =>
+      toast(
+        `${cardName || "This card"} is locked. Unlock it in Card Options first.`,
+      ),
+    [],
+  );
+  const handleAccountsAddExpense = useCallback(
+    (acct) => openSheet({ type: "add", acct }),
+    [openSheet],
+  );
+  const handlePlansBudgetInsights = useCallback(
+    () => openSheet({ type: "budInsights" }),
+    [openSheet],
+  );
+  const handlePlansAddRec = useCallback(
+    () => openSheet({ type: "add", iv: "monthly" }),
+    [openSheet],
+  );
   const detail =
     sheet?.type === "det" ? S.exp.find((x) => x.id === sheet.id) : null;
   const txDetail =
@@ -15263,6 +15385,7 @@ export default function MobilePrototype({
   // Priority: Confirm modals -> Active sheets -> Settings sub-routes -> Non-Home tabs -> Exit at root
   const backNavStateRef = useRef(null);
   const historyGuardArmedRef = useRef(false);
+  const suppressGuardPopRef = useRef(false);
   backNavStateRef.current = {
     isAppLocked,
     sheet,
@@ -15291,7 +15414,7 @@ export default function MobilePrototype({
       !isAndroidPlatform() ||
       !window.history?.pushState
     ) {
-      return;
+      return undefined;
     }
     if (isNonRootLayer && !historyGuardArmedRef.current) {
       try {
@@ -15302,7 +15425,26 @@ export default function MobilePrototype({
         );
         historyGuardArmedRef.current = true;
       } catch {}
+    } else if (
+      !isAppLocked &&
+      !isNonRootLayer &&
+      historyGuardArmedRef.current
+    ) {
+      historyGuardArmedRef.current = false;
+      if (window.history.state?.__spendBackGuard) {
+        suppressGuardPopRef.current = true;
+        try {
+          window.history.back();
+        } catch {
+          suppressGuardPopRef.current = false;
+        }
+        const clearTimer = window.setTimeout(() => {
+          suppressGuardPopRef.current = false;
+        }, 120);
+        return () => window.clearTimeout(clearTimer);
+      }
     }
+    return undefined;
   }, [isNonRootLayer, isAppLocked, sheet?.type, profileSettingsOpen, appSettingsOpen, tab]);
 
   useEffect(() => {
@@ -15348,6 +15490,10 @@ export default function MobilePrototype({
     };
 
     const onPopState = () => {
+      if (suppressGuardPopRef.current) {
+        suppressGuardPopRef.current = false;
+        return;
+      }
       historyGuardArmedRef.current = false;
       const st = backNavStateRef.current;
       const handled = handleBackStep();
@@ -15568,13 +15714,8 @@ export default function MobilePrototype({
         settingsTitle={profileSettingsOpen ? "Profile" : "App settings"}
       />
 
-      <div
-        id="app"
-        className="prototype-tabs-stage"
-        key={settingsRoute ? screenKey : "main-tabs"}
-      >
-
-        {profileSettingsOpen ? (
+      <div id="app" className="prototype-tabs-stage">
+        {profileSettingsOpen && (
           <div
             ref={registerTabScroller("profile-settings")}
             data-tab="profile-settings"
@@ -15603,7 +15744,8 @@ export default function MobilePrototype({
               onResumeSync={onResumeSync}
             />
           </div>
-        ) : appSettingsOpen ? (
+        )}
+        {appSettingsOpen && (
           <div
             ref={registerTabScroller("app-settings")}
             data-tab="app-settings"
@@ -15647,126 +15789,108 @@ export default function MobilePrototype({
               onToast={toast}
             />
           </div>
-        ) : (
-          <>
-            <div
-              ref={registerTabScroller("home")}
-              data-tab="home"
-              className={`prototype-tab-panel ${tab === "home" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
-              inert={tab !== "home" ? true : undefined}
-              hidden={tab !== "home"}
-            >
-              <ScreenLargeTitle title="Spend" />
-              <Home
-                S={S}
-                profile={profile}
-                onShift={onShift}
-                onTab={(nextTab) => {
-                  if (nextTab === "activity") {
-                    setCf("");
-                    setQ("");
-                  }
-                  nav(nextTab);
-                }}
-                onCategory={(category) => {
-                  setCf(category);
-                  setQ("");
-                  nav("activity");
-                }}
-                onBudget={openBudget}
-                onOpen={openExpense}
-                onDelete={deleteExpenseDirectly}
-                onSkip={skipRecurringExpense}
-                onDuplicate={duplicateExpense}
-                highlightedExpenseId={highlightedExpenseId}
-              />
-            </div>
-
-            <div
-              ref={registerTabScroller("activity")}
-              data-tab="activity"
-              className={`prototype-tab-panel is-activity ${tab === "activity" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
-              inert={tab !== "activity" ? true : undefined}
-              hidden={tab !== "activity"}
-            >
-              <Activity
-                S={S}
-                onShift={onShift}
-                onScrollToTop={scrollToTop}
-                q={q}
-                setQ={setQ}
-                cf={cf}
-                setCf={setCf}
-                onOpen={openExpense}
-                onDelete={deleteExpenseDirectly}
-                onSkip={skipRecurringExpense}
-                onDuplicate={duplicateExpense}
-                onOpenTransaction={openTransaction}
-                onDeleteTransaction={deleteTransaction}
-                searchRef={activitySearchRef}
-                highlightedExpenseId={highlightedExpenseId}
-                highlightedTransactionId={highlightedTransactionId}
-              />
-            </div>
-
-            <div
-              ref={registerTabScroller("accounts")}
-              data-tab="accounts"
-              className={`prototype-tab-panel ${tab === "accounts" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
-              inert={tab !== "accounts" ? true : undefined}
-              hidden={tab !== "accounts"}
-            >
-              <ScreenLargeTitle title="Accounts" />
-              <Accounts
-                S={S}
-                onTx={(t, acct) => openSheet({ type: "tx", t, acct })}
-                onAddCardClick={() => openSheet({ type: "addCard" })}
-                onOpenCardOptions={(cardId) =>
-                  openSheet({ type: "cardOptions", cardId })
-                }
-                highlightedExpenseId={highlightedExpenseId}
-                highlightedTransactionId={highlightedTransactionId}
-                onTab={nav}
-                onOpenExpense={openExpense}
-                onOpenTransaction={openTransaction}
-                onDeleteExpense={deleteExpenseDirectly}
-                onDeleteTransaction={deleteTransaction}
-                onDuplicateExpense={duplicateExpense}
-                onLockedCardNotice={(cardName) =>
-                  toast(
-                    `${cardName || "This card"} is locked. Unlock it in Card Options first.`,
-                  )
-                }
-                onAddExpense={(acct) => openSheet({ type: "add", acct })}
-                initialSelectedAccount={
-                  activeAccountId || activeAccountRef.current
-                }
-                onActiveAccountChange={syncActiveAccount}
-              />
-            </div>
-
-            <div
-              ref={registerTabScroller("plans")}
-              data-tab="plans"
-              className={`prototype-tab-panel is-plans ${tab === "plans" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
-              inert={tab !== "plans" ? true : undefined}
-              hidden={tab !== "plans"}
-            >
-              <Plans
-                S={S}
-                plan={plan}
-                setPlan={setPlan}
-                isActive={tab === "plans" && !settingsRoute}
-                onShift={onShift}
-                onBudget={openBudget}
-                onBudgetInsights={() => openSheet({ type: "budInsights" })}
-                onAddRec={() => openSheet({ type: "add", iv: "monthly" })}
-                onOpenRec={openRecurring}
-                onToggleRec={onToggleRec}
-              />
-            </div>
-          </>
         )}
+        <div
+          ref={registerTabScroller("home")}
+          data-tab="home"
+          className={`prototype-tab-panel ${!settingsRoute && tab === "home" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
+          inert={settingsRoute || tab !== "home" ? true : undefined}
+          hidden={settingsRoute || tab !== "home"}
+        >
+          <ScreenLargeTitle title="Spend" />
+          <Home
+            S={S}
+            profile={profile}
+            onShift={onShift}
+            onTab={handleHomeTab}
+            onCategory={handleHomeCategory}
+            onBudget={openBudget}
+            onOpen={openExpense}
+            onDelete={deleteExpenseDirectly}
+            onSkip={skipRecurringExpense}
+            onDuplicate={duplicateExpense}
+            highlightedExpenseId={highlightedExpenseId}
+          />
+        </div>
+
+        <div
+          ref={registerTabScroller("activity")}
+          data-tab="activity"
+          className={`prototype-tab-panel is-activity ${!settingsRoute && tab === "activity" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
+          inert={settingsRoute || tab !== "activity" ? true : undefined}
+          hidden={settingsRoute || tab !== "activity"}
+        >
+          <Activity
+            S={S}
+            onShift={onShift}
+            onScrollToTop={scrollToTop}
+            q={q}
+            setQ={setQ}
+            cf={cf}
+            setCf={setCf}
+            onOpen={openExpense}
+            onDelete={deleteExpenseDirectly}
+            onSkip={skipRecurringExpense}
+            onDuplicate={duplicateExpense}
+            onOpenTransaction={openTransaction}
+            onDeleteTransaction={deleteTransaction}
+            searchRef={activitySearchRef}
+            highlightedExpenseId={highlightedExpenseId}
+            highlightedTransactionId={highlightedTransactionId}
+          />
+        </div>
+
+        <div
+          ref={registerTabScroller("accounts")}
+          data-tab="accounts"
+          className={`prototype-tab-panel ${!settingsRoute && tab === "accounts" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
+          inert={settingsRoute || tab !== "accounts" ? true : undefined}
+          hidden={settingsRoute || tab !== "accounts"}
+        >
+          <ScreenLargeTitle title="Accounts" />
+          <Accounts
+            S={S}
+            balances={accountBalances.currentBalances}
+            onTx={handleAccountsTx}
+            onAddCardClick={handleAccountsAddCard}
+            onOpenCardOptions={handleAccountsCardOptions}
+            highlightedExpenseId={highlightedExpenseId}
+            highlightedTransactionId={highlightedTransactionId}
+            onTab={nav}
+            onOpenExpense={openExpense}
+            onOpenTransaction={openTransaction}
+            onDeleteExpense={deleteExpenseDirectly}
+            onDeleteTransaction={deleteTransaction}
+            onDuplicateExpense={duplicateExpense}
+            onLockedCardNotice={handleAccountsLockedCard}
+            onAddExpense={handleAccountsAddExpense}
+            initialSelectedAccount={
+              activeAccountId || activeAccountRef.current
+            }
+            onActiveAccountChange={syncActiveAccount}
+          />
+        </div>
+
+        <div
+          ref={registerTabScroller("plans")}
+          data-tab="plans"
+          className={`prototype-tab-panel is-plans ${!settingsRoute && tab === "plans" ? `is-active${animateScreen ? ` ${slideDirection === "forward" ? "slides-from-right" : "slides-from-left"}` : ""}` : "is-inactive"}`}
+          inert={settingsRoute || tab !== "plans" ? true : undefined}
+          hidden={settingsRoute || tab !== "plans"}
+        >
+          <Plans
+            S={S}
+            plan={plan}
+            setPlan={setPlan}
+            isActive={tab === "plans" && !settingsRoute}
+            onShift={onShift}
+            onBudget={openBudget}
+            onBudgetInsights={handlePlansBudgetInsights}
+            onAddRec={handlePlansAddRec}
+            onOpenRec={openRecurring}
+            onToggleRec={onToggleRec}
+          />
+        </div>
       </div>
 
       <nav
@@ -15899,7 +16023,7 @@ export default function MobilePrototype({
         <CardOptionsSheet
           initialCardId={sheet.cardId}
           cards={cards}
-          balances={Object.fromEntries(cards.map((c) => [c.id, bal(S, c.id)]))}
+          balances={accountBalances.currentBalances}
           startBalances={S?.start || {}}
           onClose={close}
           onUpdateCard={(updated, customToast) => {

@@ -70,7 +70,7 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) =>
-        Promise.allSettled(
+        Promise.all(
           getScopeUrls().map((url) =>
             cache.add(new Request(url, { cache: "reload" })),
           ),

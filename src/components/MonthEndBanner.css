@@ -229,21 +229,24 @@
 .mr-bar i {
   display: block;
   height: 100%;
-  width: 0;
+  width: 100%;
   background: #fff;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
 }
 .mr-bar i.d {
-  width: 100%;
+  transform: scaleX(1);
 }
 .mr-bar i.on {
   animation: mr-fill var(--ms) linear forwards;
 }
 @keyframes mr-fill {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   to {
-    width: 100%;
+    transform: scaleX(1);
   }
 }
 .mr-hold .mr-bar i.on {
@@ -464,9 +467,12 @@
 .mr-tr i {
   display: block;
   height: 100%;
-  width: 0;
+  width: var(--w);
   border-radius: 8px;
   background: #7fae96;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
   animation: mr-wd 1s var(--mr-ease) forwards;
   animation-delay: calc(var(--i, 0) * 120ms + 0.35s);
 }
@@ -475,7 +481,7 @@
 }
 @keyframes mr-wd {
   to {
-    width: var(--w);
+    transform: scaleX(1);
   }
 }
 .mr-chart {
@@ -487,9 +493,12 @@
 }
 .mr-c {
   flex: 1;
-  height: 0;
+  height: var(--h);
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.15);
+  transform: scaleY(0);
+  transform-origin: bottom center;
+  will-change: transform;
   animation: mr-grow 0.9s var(--mr-ease) forwards;
   animation-delay: calc(var(--i) * 22ms + 0.2s);
 }
@@ -501,7 +510,7 @@
 }
 @keyframes mr-grow {
   to {
-    height: var(--h);
+    transform: scaleY(1);
   }
 }
 .mr-story button.mr-cta {

@@ -71,25 +71,28 @@ if (typeof window !== "undefined") {
       event.preventDefault();
     }
   };
-  document.addEventListener("gesturestart", preventZoomGesture, {
-    passive: false,
-  });
-  document.addEventListener("gesturechange", preventZoomGesture, {
-    passive: false,
-  });
-  document.addEventListener("gestureend", preventZoomGesture, {
-    passive: false,
-  });
-  document.addEventListener("touchstart", preventMultiTouchZoom, {
-    passive: false,
-  });
-  document.addEventListener("touchmove", preventMultiTouchZoom, {
-    passive: false,
-  });
+  const androidRuntime = isAndroidRuntime();
+  if (!androidRuntime) {
+    document.addEventListener("gesturestart", preventZoomGesture, {
+      passive: false,
+    });
+    document.addEventListener("gesturechange", preventZoomGesture, {
+      passive: false,
+    });
+    document.addEventListener("gestureend", preventZoomGesture, {
+      passive: false,
+    });
+    document.addEventListener("touchstart", preventMultiTouchZoom, {
+      passive: false,
+    });
+    document.addEventListener("touchmove", preventMultiTouchZoom, {
+      passive: false,
+    });
+  }
   window.addEventListener("wheel", preventCtrlWheelZoom, { passive: false });
 
   // Capture beforeinstallprompt & request persistent storage on Android Chrome WebAPK
-  if (isAndroidRuntime()) {
+  if (androidRuntime) {
     const requestAndroidPersistentStorage = async () => {
       try {
         if (!navigator.storage?.persist) return false;

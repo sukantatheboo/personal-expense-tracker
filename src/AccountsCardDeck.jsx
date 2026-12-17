@@ -907,11 +907,13 @@ export function StackedCardDeck({
     return idx >= 0 ? idx : 0;
   });
 
-  // \x27idle\x27 | \x27dragging\x27 | \x27commit-phase1\x27 | \x27commit-phase2\x27 | \x27snap-back\x27
+  // 'idle' | 'dragging' | 'commit-phase1' | 'commit-phase2' | 'snap-back'
   const [phase, setPhase] = useState("idle");
-  const [dragProgress, setDragProgress] = useState(0); // p from 0 to 1
-  const [rawDy, setRawDy] = useState(0);
 
+  const stageRef = useRef(null);
+  const slotRefs = useRef([]);
+  const dragRafRef = useRef(0);
+  const pendingDragRef = useRef({ p: 0, dy: 0 });
   const dragStartRef = useRef(null);
   const dragReleasePRef = useRef(0);
   const phaseTimerRef = useRef(null);
@@ -924,6 +926,12 @@ export function StackedCardDeck({
   const totalCards = cards.length;
   const safeActiveIndex =
     totalCards > 0 ? Math.min(activeIndex, totalCards - 1) : 0;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const safeActiveIndexRef = useRef(safeActiveIndex);
+  safeActiveIndexRef.current = safeActiveIndex;
+  const totalCardsRef = useRef(totalCards);
+  totalCardsRef.current = totalCards;
 
   // Clamp activeIndex if cards array shrinks
   useEffect(() => {
@@ -952,14 +960,63 @@ export function StackedCardDeck({
   useEffect(() => {
     return () => {
       if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current);
+      if (dragRafRef.current) cancelAnimationFrame(dragRafRef.current);
     };
   }, []);
 
-  const updateDrag = (pVal, dyVal) => {
-    setDragProgress(pVal);
-    setRawDy(dyVal);
-    onDragOffsetChange?.(dyVal);
-  };
+  const applyDragFrame = useCallback(
+    (pVal, dyVal) => {
+      const count = totalCardsRef.current;
+      const activeIdx = safeActiveIndexRef.current;
+      for (let i = 0; i < count; i += 1) {
+        const slot = slotRefs.current[i];
+        if (!slot) continue;
+        const depth = (i - activeIdx + count) % count;
+        slot.style.transition = "none";
+        if (dyVal >= 0) {
+          if (depth === 0) {
+            slot.style.transform = `translateY(${pVal * 60}px) rotateX(${-pVal * 78}deg) scale(1)`;
+            slot.style.opacity = String(1 - pVal * 0.25);
+            slot.style.zIndex = "30";
+          } else {
+            const d = depth - pVal;
+            slot.style.transform = `translateY(${-SLIVER_OFFSET * d}px) rotateX(0deg) scale(${1 - 0.06 * d})`;
+            slot.style.zIndex = String(30 - depth * 5);
+          }
+        } else if (depth === 0) {
+          slot.style.transform = `translateY(${dyVal}px) rotateX(0deg) scale(1)`;
+        } else {
+          slot.style.transform = `translateY(${-SLIVER_OFFSET * depth}px) rotateX(0deg) scale(${1 - 0.06 * depth})`;
+        }
+      }
+      onDragOffsetChange?.(dyVal);
+    },
+    [onDragOffsetChange],
+  );
+
+  const scheduleDragFrame = useCallback(
+    (pVal, dyVal) => {
+      pendingDragRef.current = { p: pVal, dy: dyVal };
+      if (!dragRafRef.current) {
+        dragRafRef.current = requestAnimationFrame(() => {
+          dragRafRef.current = 0;
+          if (phaseRef.current !== "dragging" && !isDraggingRef.current) return;
+          const { p, dy } = pendingDragRef.current;
+          applyDragFrame(p, dy);
+        });
+      }
+    },
+    [applyDragFrame],
+  );
+
+  const resetDragOffset = useCallback(() => {
+    if (dragRafRef.current) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = 0;
+    }
+    pendingDragRef.current = { p: 0, dy: 0 };
+    onDragOffsetChange?.(0);
+  }, [onDragOffsetChange]);
 
   // ──── Two-Phase Commit Execution (Exact User Spec) ────
   // Phase 1 (180ms ease-in): Front card tips forward edge-on to p = 1. Background cards hold apex.
@@ -967,9 +1024,12 @@ export function StackedCardDeck({
   const executeCommit = useCallback(() => {
     if (totalCards <= 1 || phase.startsWith("commit")) return;
     triggerHaptic("light");
+    if (dragRafRef.current) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = 0;
+    }
     setPhase("commit-phase1");
-    setDragProgress(1);
-    updateDrag(1, 60);
+    onDragOffsetChange?.(60);
 
     // Phase 1: 180ms ease-in
     phaseTimerRef.current = setTimeout(() => {
@@ -978,15 +1038,22 @@ export function StackedCardDeck({
       onSelectCard?.(cards[nextIndex]?.id);
 
       setPhase("commit-phase2");
-      setDragProgress(0);
-      updateDrag(0, 0);
+      resetDragOffset();
 
       // Phase 2: 500ms spring overshoot settle
       phaseTimerRef.current = setTimeout(() => {
         setPhase("idle");
       }, 500);
     }, 180);
-  }, [totalCards, phase, safeActiveIndex, cards, onSelectCard]);
+  }, [
+    totalCards,
+    phase,
+    safeActiveIndex,
+    cards,
+    onSelectCard,
+    onDragOffsetChange,
+    resetDragOffset,
+  ]);
 
   // Reverse swap (Flick up to bring previous card to front)
   const executeCommitPrev = useCallback(() => {
@@ -997,24 +1064,22 @@ export function StackedCardDeck({
     onSelectCard?.(cards[prevIndex]?.id);
 
     setPhase("commit-phase2");
-    setDragProgress(0);
-    updateDrag(0, 0);
+    resetDragOffset();
 
     phaseTimerRef.current = setTimeout(() => {
       setPhase("idle");
     }, 500);
-  }, [totalCards, phase, safeActiveIndex, cards, onSelectCard]);
+  }, [totalCards, phase, safeActiveIndex, cards, onSelectCard, resetDragOffset]);
 
   // Snap back when drag is released below threshold
   const executeSnapBack = useCallback(() => {
     setPhase("snap-back");
-    setDragProgress(0);
-    updateDrag(0, 0);
+    resetDragOffset();
 
     phaseTimerRef.current = setTimeout(() => {
       setPhase("idle");
     }, 260);
-  }, []);
+  }, [resetDragOffset]);
 
   // Direct card selection (Tap any card in the stack)
   const handleSelectCardIndex = useCallback(
@@ -1025,13 +1090,13 @@ export function StackedCardDeck({
       onSelectCard?.(cards[targetIndex]?.id);
       setActiveIndex(targetIndex);
       setPhase("commit-phase2");
-      updateDrag(0, 0);
+      resetDragOffset();
 
       phaseTimerRef.current = setTimeout(() => {
         setPhase("idle");
       }, 500);
     },
-    [phase, safeActiveIndex, cards, onSelectCard],
+    [phase, safeActiveIndex, cards, onSelectCard, resetDragOffset],
   );
 
   // Click on card
@@ -1095,10 +1160,10 @@ export function StackedCardDeck({
     if (dy >= 0) {
       // Drag down: map distance to p from 0 to 1 (p = dy / 120)
       const p = Math.min(1, dy / 120);
-      if (phase !== "dragging") {
+      if (phaseRef.current !== "dragging") {
         setPhase("dragging");
       }
-      updateDrag(p, dy);
+      scheduleDragFrame(p, dy);
 
       // Haptic tick when passing commit threshold (p >= 0.35)
       if (p >= 0.35 && !passedHapticRef.current) {
@@ -1110,10 +1175,10 @@ export function StackedCardDeck({
     } else {
       // Drag up: soft rubber-band resistance in direction of movement
       const pullUp = Math.max(-28, dy * 0.25);
-      if (phase !== "dragging") {
+      if (phaseRef.current !== "dragging") {
         setPhase("dragging");
       }
-      updateDrag(0, pullUp);
+      scheduleDragFrame(0, pullUp);
     }
   };
 
@@ -1237,7 +1302,8 @@ export function StackedCardDeck({
     );
   }
 
-  const p = dragProgress;
+  const p = pendingDragRef.current.p;
+  const rawDy = pendingDragRef.current.dy;
 
   return (
     <div
@@ -1251,6 +1317,7 @@ export function StackedCardDeck({
     >
       {/* 3D Stack Stage (perspective: 900px) */}
       <div
+        ref={stageRef}
         className={`cards-deck-stage phase-${phase} ${phase === "dragging" ? "is-dragging" : ""}`}
         tabIndex={0}
         aria-label="Stacked cards wallet. Swipe down or tap to cycle cards."
@@ -1309,7 +1376,7 @@ export function StackedCardDeck({
           } else if (phase === "commit-phase2") {
             // Phase 2: Order rotated, incoming front card and stack ease into resting slots over 0.5s with spring overshoot
             transitionStyle =
-              "transform 500ms cubic-bezier(.34, 1.45, .5, 1), opacity 380ms ease, filter 500ms ease";
+              "transform 500ms cubic-bezier(.34, 1.45, .5, 1), opacity 380ms ease";
             transformStyle = `translateY(${-SLIVER_OFFSET * depth}px) rotateX(0deg) scale(${1 - 0.06 * depth})`;
             zIndex = 30 - depth * 5;
             opacity = depth >= 3 ? 0 : 1;
@@ -1322,24 +1389,19 @@ export function StackedCardDeck({
           } else {
             // Resting idle state
             transitionStyle =
-              "transform 500ms cubic-bezier(.34, 1.45, .5, 1), filter 380ms ease, opacity 280ms ease";
+              "transform 500ms cubic-bezier(.34, 1.45, .5, 1), opacity 280ms ease";
             transformStyle = `translateY(${-SLIVER_OFFSET * depth}px) rotateX(0deg) scale(${1 - 0.06 * depth})`;
             zIndex = 30 - depth * 5;
             opacity = depth >= 3 ? 0 : 1;
           }
 
-          // Dynamic Depth Shadow & Brightness
-          let filterStyle = "";
-          if (depth === 0) {
-            filterStyle =
-              "drop-shadow(0 20px 42px rgba(0, 0, 0, 0.40)) brightness(1)";
-          } else if (depth === 1) {
-            filterStyle =
-              "drop-shadow(0 10px 22px rgba(0, 0, 0, 0.22)) brightness(0.96)";
-          } else {
-            filterStyle =
-              "drop-shadow(0 6px 14px rgba(0, 0, 0, 0.16)) brightness(0.90)";
-          }
+          // Composited elevation shadows (avoids per-frame filter: drop-shadow re-rasterization)
+          const shadowStyle =
+            depth === 0
+              ? "0 20px 42px rgba(0, 0, 0, 0.34)"
+              : depth === 1
+                ? "0 10px 22px rgba(0, 0, 0, 0.20)"
+                : "0 6px 14px rgba(0, 0, 0, 0.14)";
 
           const pointerEvents =
             depth >= 3 || phase.startsWith("commit") ? "none" : "auto";
@@ -1347,6 +1409,9 @@ export function StackedCardDeck({
           return (
             <div
               key={card.id}
+              ref={(el) => {
+                slotRefs.current[index] = el;
+              }}
               data-card-index={index}
               data-card-depth={depth}
               className={`cards-deck-slot depth-${depth} ${isFront ? "is-front" : "is-back"}`}
@@ -1368,7 +1433,7 @@ export function StackedCardDeck({
                 transition: transitionStyle,
                 zIndex,
                 opacity,
-                filter: filterStyle,
+                boxShadow: shadowStyle,
                 pointerEvents,
                 cursor: isFront ? "pointer" : "default",
               }}

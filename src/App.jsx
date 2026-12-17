@@ -581,10 +581,45 @@ function stableSnapshotValue(value) {
 }
 
 function areCloudSnapshotsEqual(left, right) {
+  if (left === right) return true;
   if (!left || !right) return false;
+  if (
+    left.theme !== right.theme ||
+    left.targetCurrency !== right.targetCurrency ||
+    left.reminderTime !== right.reminderTime ||
+    left.profileName !== right.profileName ||
+    left.profileAvatar !== right.profileAvatar ||
+    (left.profileUpdatedAt || 0) !== (right.profileUpdatedAt || 0)
+  ) {
+    return false;
+  }
+  const leftExp = left.expenses || [];
+  const rightExp = right.expenses || [];
+  const leftRec = left.recurringSchedules || [];
+  const rightRec = right.recurringSchedules || [];
+  const leftTx = left.accountData?.transactions || [];
+  const rightTx = right.accountData?.transactions || [];
+  const leftCards = left.accountData?.settings?.cards || [];
+  const rightCards = right.accountData?.settings?.cards || [];
+  if (
+    leftExp.length !== rightExp.length ||
+    leftRec.length !== rightRec.length ||
+    leftTx.length !== rightTx.length ||
+    leftCards.length !== rightCards.length
+  ) {
+    return false;
+  }
+  const sliceEq = (a, b) =>
+    a === b ||
+    JSON.stringify(stableSnapshotValue(a)) ===
+      JSON.stringify(stableSnapshotValue(b));
   return (
-    JSON.stringify(stableSnapshotValue(left)) ===
-    JSON.stringify(stableSnapshotValue(right))
+    sliceEq(left.budgets, right.budgets) &&
+    sliceEq(left.budgetUpdatedAt, right.budgetUpdatedAt) &&
+    sliceEq(leftExp, rightExp) &&
+    sliceEq(leftRec, rightRec) &&
+    sliceEq(left.accountData, right.accountData) &&
+    sliceEq(left.deletedRecords, right.deletedRecords)
   );
 }
 

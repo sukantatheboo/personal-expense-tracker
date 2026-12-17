@@ -25,11 +25,12 @@ export default function SegmentedControl({
   className = "",
 }) {
   const rootRef = useRef(null);
+  const thumbRef = useRef(null);
   const optRefs = useRef([]);
   const dragRef = useRef(null);
+  const dragRafRef = useRef(0);
+  const pendingDragRef = useRef(null);
   const [pressed, setPressed] = useState(false);
-  const [dragX, setDragX] = useState(null); // px offset while dragging, else null
-  const [near, setNear] = useState(null); // segment the thumb is currently over
 
   const normalized = options.map((o) =>
     Array.isArray(o) ? { value: o[0], label: o[1] } : o,
@@ -39,7 +40,8 @@ export default function SegmentedControl({
     0,
     normalized.findIndex((o) => o.value === value),
   );
-  const dragging = dragX !== null;
+  const indexRef = useRef(index);
+  indexRef.current = index;
   const resolvedVariant = variant ?? (glass ? "glass" : "solid");
   const handleSelect = onChange || onPick;
   const isTablist = role === "tablist";
@@ -54,10 +56,20 @@ export default function SegmentedControl({
   };
 
   const reset = () => {
+    if (dragRafRef.current) {
+      cancelAnimationFrame(dragRafRef.current);
+      dragRafRef.current = 0;
+    }
+    pendingDragRef.current = null;
     dragRef.current = null;
     setPressed(false);
-    setDragX(null);
-    setNear(null);
+    rootRef.current?.classList.remove("seg--dragging");
+    for (const el of optRefs.current) {
+      el?.classList.remove("seg__opt--near");
+    }
+    if (thumbRef.current) {
+      thumbRef.current.style.transform = `translateX(${indexRef.current * 100}%)`;
+    }
   };
 
   useEffect(() => {
@@ -70,6 +82,10 @@ export default function SegmentedControl({
     };
     root.addEventListener("touchmove", blockVerticalScroll, { passive: false });
     return () => {
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
       root.removeEventListener("touchmove", blockVerticalScroll);
     };
   }, []);
@@ -117,8 +133,21 @@ export default function SegmentedControl({
     if (!d.moved && Math.abs(dx) < 4) return;
     d.moved = true;
     d.x = clamp(index * d.w + dx, 0, (n - 1) * d.w);
-    setDragX(d.x);
-    setNear(Math.round(d.x / d.w));
+    pendingDragRef.current = { x: d.x, near: Math.round(d.x / d.w) };
+    if (!dragRafRef.current) {
+      dragRafRef.current = requestAnimationFrame(() => {
+        dragRafRef.current = 0;
+        const pending = pendingDragRef.current;
+        if (!pending || !dragRef.current?.moved) return;
+        rootRef.current?.classList.add("seg--dragging");
+        if (thumbRef.current) {
+          thumbRef.current.style.transform = `translateX(${pending.x.toFixed(2)}px)`;
+        }
+        optRefs.current.forEach((el, k) => {
+          el?.classList.toggle("seg__opt--near", k === pending.near);
+        });
+      });
+    }
   };
 
   const onPointerUp = (e) => {
@@ -133,11 +162,15 @@ export default function SegmentedControl({
       reset();
       return;
     }
-    const k = d.moved
-      ? Math.round(d.x / d.w)
-      : Math.floor((e.clientX - d.left - d.pad) / d.w);
+    const k = clamp(
+      d.moved
+        ? Math.round(d.x / d.w)
+        : Math.floor((e.clientX - d.left - d.pad) / d.w),
+      0,
+      n - 1,
+    );
     reset();
-    select(clamp(k, 0, n - 1));
+    select(k);
   };
 
   const onKeyDown = (e) => {
@@ -171,7 +204,6 @@ export default function SegmentedControl({
         "seg-ctrl",
         resolvedVariant === "glass" && "seg--glass",
         pressed && "seg--pressed",
-        dragging && "seg--dragging",
         compact && "seg--compact",
         className,
       )}
@@ -187,12 +219,11 @@ export default function SegmentedControl({
       onKeyDown={onKeyDown}
     >
       <span
+        ref={thumbRef}
         className="seg__thumb"
         aria-hidden="true"
         style={{
-          transform: dragging
-            ? `translateX(${dragX}px)`
-            : `translateX(${index * 100}%)`,
+          transform: `translateX(${index * 100}%)`,
         }}
       />
       {normalized.map((o, k) => {
@@ -212,10 +243,7 @@ export default function SegmentedControl({
             aria-selected={isTablist ? isActive : undefined}
             aria-checked={!isTablist ? isActive : undefined}
             tabIndex={isActive ? 0 : -1}
-            className={cx(
-              "seg__opt",
-              near === k && "seg__opt--near",
-            )}
+            className="seg__opt"
             // pointer selection is handled on pointerup; this covers Enter/Space
             onClick={(e) => {
               if (e.detail === 0) select(k);

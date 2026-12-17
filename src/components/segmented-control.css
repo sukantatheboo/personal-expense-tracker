@@ -122,8 +122,7 @@
   box-shadow: var(--seg-thumb-shadow);
   -webkit-backdrop-filter: var(--seg-lens-off);
   backdrop-filter: var(--seg-lens-off);
-  --seg-soft: scale .3s var(--seg-spring), background-color .3s ease, box-shadow .3s ease,
-    backdrop-filter .3s ease, -webkit-backdrop-filter .3s ease;
+  --seg-soft: scale .3s var(--seg-spring), background-color .3s ease, box-shadow .3s ease;
   transition: transform .42s var(--seg-spring), var(--seg-soft);
   will-change: transform;
   pointer-events: none;
