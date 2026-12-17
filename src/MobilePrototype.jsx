@@ -15385,7 +15385,8 @@ export default function MobilePrototype({
   // Priority: Confirm modals -> Active sheets -> Settings sub-routes -> Non-Home tabs -> Exit at root
   const backNavStateRef = useRef(null);
   const historyGuardArmedRef = useRef(false);
-  const suppressGuardPopRef = useRef(false);
+  const pendingGuardPopCountRef = useRef(0);
+  const suppressGuardTimerRef = useRef(0);
   backNavStateRef.current = {
     isAppLocked,
     sheet,
@@ -15414,7 +15415,7 @@ export default function MobilePrototype({
       !isAndroidPlatform() ||
       !window.history?.pushState
     ) {
-      return undefined;
+      return;
     }
     if (isNonRootLayer && !historyGuardArmedRef.current) {
       try {
@@ -15432,19 +15433,21 @@ export default function MobilePrototype({
     ) {
       historyGuardArmedRef.current = false;
       if (window.history.state?.__spendBackGuard) {
-        suppressGuardPopRef.current = true;
+        pendingGuardPopCountRef.current += 1;
+        window.clearTimeout(suppressGuardTimerRef.current);
+        suppressGuardTimerRef.current = window.setTimeout(() => {
+          pendingGuardPopCountRef.current = 0;
+        }, 350);
         try {
           window.history.back();
         } catch {
-          suppressGuardPopRef.current = false;
+          pendingGuardPopCountRef.current = Math.max(
+            0,
+            pendingGuardPopCountRef.current - 1,
+          );
         }
-        const clearTimer = window.setTimeout(() => {
-          suppressGuardPopRef.current = false;
-        }, 120);
-        return () => window.clearTimeout(clearTimer);
       }
     }
-    return undefined;
   }, [isNonRootLayer, isAppLocked, sheet?.type, profileSettingsOpen, appSettingsOpen, tab]);
 
   useEffect(() => {
@@ -15490,8 +15493,11 @@ export default function MobilePrototype({
     };
 
     const onPopState = () => {
-      if (suppressGuardPopRef.current) {
-        suppressGuardPopRef.current = false;
+      if (pendingGuardPopCountRef.current > 0) {
+        pendingGuardPopCountRef.current -= 1;
+        if (pendingGuardPopCountRef.current === 0) {
+          window.clearTimeout(suppressGuardTimerRef.current);
+        }
         return;
       }
       historyGuardArmedRef.current = false;
@@ -15547,6 +15553,7 @@ export default function MobilePrototype({
     }
 
     return () => {
+      window.clearTimeout(suppressGuardTimerRef.current);
       window.removeEventListener("popstate", onPopState);
       Promise.resolve(capBackListener)
         .then((h) => h?.remove?.())

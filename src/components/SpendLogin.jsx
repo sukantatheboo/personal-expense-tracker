@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  prepareHaptics,
+  triggerHaptic,
+  usesClickActivationForHaptics,
+} from "../haptics.js";
 import "./SpendLogin.css";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -71,16 +76,22 @@ export default function SpendLogin({
   );
 
   const [pin, setPin] = useState("");
+  const pinRef = useRef("");
   const [lockoutSec, setLockoutSec] = useState(() => readLockout());
   const [status, setStatus] = useState("idle"); // idle | checking | error | done
   const [msg, setMsg] = useState("");
   const timer = useRef();
   const bioPendingRef = useRef(false);
   const unlockedRef = useRef(false);
+  const busyRef = useRef(false);
+  const pointerPressesRef = useRef(new Map());
   const lockoutUntilRef = useRef(
     lockoutSec > 0 ? Date.now() + lockoutSec * 1000 : 0,
   );
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    prepareHaptics();
+  }, []);
 
   const lockedOut = lockoutSec > 0;
 
@@ -88,7 +99,9 @@ export default function SpendLogin({
     const sec = Math.max(0, Math.ceil(Number(seconds) || 0));
     if (sec <= 0) return;
     lockoutUntilRef.current = Date.now() + sec * 1000;
+    busyRef.current = false;
     setLockoutSec(sec);
+    pinRef.current = "";
     setPin("");
     setStatus("error");
   }, []);
@@ -125,6 +138,7 @@ export default function SpendLogin({
   const finish = useCallback(() => {
     if (unlockedRef.current) return;
     unlockedRef.current = true;
+    busyRef.current = true;
     setStatus("done");
     clearTimeout(timer.current);
     timer.current = setTimeout(() => onUnlock?.(), 450);
@@ -132,6 +146,7 @@ export default function SpendLogin({
 
   const submit = useCallback(
     async (value) => {
+      busyRef.current = true;
       setStatus("checking");
       let res;
       try {
@@ -152,8 +167,10 @@ export default function SpendLogin({
         setMsg("");
         startLockout(remaining);
       } else {
+        busyRef.current = false;
         setMsg(res?.message || "Wrong PIN. Try again.");
         setStatus("error");
+        pinRef.current = "";
         setPin("");
       }
     },
@@ -162,21 +179,73 @@ export default function SpendLogin({
 
   const press = useCallback(
     (d) => {
-      if (busy(status) || lockedOut || pin.length >= pinLength) return;
-      const next = pin + d;
+      if (
+        busyRef.current ||
+        busy(status) ||
+        lockedOut ||
+        pinRef.current.length >= pinLength
+      ) {
+        return false;
+      }
+      const next = pinRef.current + d;
+      pinRef.current = next;
       setStatus("idle");
       setMsg("");
       setPin(next);
       if (next.length === pinLength) submit(next);
+      return true;
     },
-    [pin, pinLength, status, lockedOut, submit],
+    [pinLength, status, lockedOut, submit],
   );
 
   const back = useCallback(() => {
-    if (busy(status) || lockedOut) return;
+    if (busyRef.current || busy(status) || lockedOut) return false;
+    const hadDigits = pinRef.current.length > 0;
+    const next = pinRef.current.slice(0, -1);
+    pinRef.current = next;
     setStatus("idle");
-    setPin((p) => p.slice(0, -1));
+    setPin(next);
+    return hadDigits;
   }, [status, lockedOut]);
+
+  const fireKeypadHaptic = useCallback(() => {
+    triggerHaptic("keypad", { fromUserGesture: true });
+  }, []);
+
+  const getKeyProps = useCallback(
+    (keyId, action) => ({
+      onPointerDown: (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const accepted = action();
+        pointerPressesRef.current.set(keyId, {
+          time: Date.now(),
+          shouldHaptic: Boolean(accepted),
+        });
+        if (accepted && !usesClickActivationForHaptics()) {
+          fireKeypadHaptic();
+        }
+      },
+      onPointerCancel: () => {
+        pointerPressesRef.current.delete(keyId);
+      },
+      onClick: (e) => {
+        const pending = pointerPressesRef.current.get(keyId);
+        if (pending && e.detail !== 0 && Date.now() - pending.time < 4000) {
+          pointerPressesRef.current.delete(keyId);
+          if (pending.shouldHaptic && usesClickActivationForHaptics()) {
+            fireKeypadHaptic();
+          }
+          return;
+        }
+        pointerPressesRef.current.delete(keyId);
+        const accepted = action();
+        if (accepted) {
+          fireKeypadHaptic();
+        }
+      },
+    }),
+    [fireKeypadHaptic],
+  );
 
   const bio = async () => {
     if (busy(status) || lockedOut || bioPendingRef.current) return;
@@ -328,7 +397,14 @@ export default function SpendLogin({
             ) : null}
           </div>
           {!done && (
-            <button type="button" className="sl__link" onClick={onForgot}>
+            <button
+              type="button"
+              className="sl__link"
+              onClick={() => {
+                triggerHaptic("selection", { fromUserGesture: true });
+                onForgot?.();
+              }}
+            >
               Forgot PIN?
             </button>
           )}
@@ -342,8 +418,9 @@ export default function SpendLogin({
               key={d}
               type="button"
               className="sl__key"
-              disabled={padDisabled}
-              onClick={() => press(d)}
+              disabled={lockedOut}
+              aria-disabled={padDisabled || undefined}
+              {...getKeyProps(d, () => press(d))}
             >
               {d}
             </button>
@@ -352,16 +429,18 @@ export default function SpendLogin({
           <button
             type="button"
             className="sl__key"
-            disabled={padDisabled}
-            onClick={() => press("0")}
+            disabled={lockedOut}
+            aria-disabled={padDisabled || undefined}
+            {...getKeyProps("0", () => press("0"))}
           >
             0
           </button>
           <button
             type="button"
             className="sl__key sl__key--ghost"
-            disabled={padDisabled}
-            onClick={back}
+            disabled={lockedOut}
+            aria-disabled={padDisabled || undefined}
+            {...getKeyProps("back", back)}
             aria-label="Delete last digit"
           >
             <svg

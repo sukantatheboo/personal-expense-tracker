@@ -407,16 +407,21 @@ html[data-theme="dark"] .sl,
   font-weight: 700;
   outline: none !important;
   box-shadow: none !important;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition:
-    transform 0.12s,
-    background 0.12s,
+    transform 0.07s cubic-bezier(0.2, 0, 0, 1),
+    background-color 0.07s ease,
     opacity 0.18s;
 }
-.sl__key:active:not(:disabled) {
+.sl__key:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--key-active) !important;
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
-.sl__key:disabled {
+.sl__key:disabled,
+.sl--done .sl__key {
   opacity: 0.32;
   cursor: not-allowed;
 }
@@ -428,6 +433,10 @@ html[data-theme="dark"] .sl,
 .sl__key--ghost {
   background: transparent !important;
   color: var(--muted);
+}
+.sl__key--ghost:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--key-active) !important;
+  transform: scale(0.95);
 }
 .sl .sl__key svg {
   width: 26px;
