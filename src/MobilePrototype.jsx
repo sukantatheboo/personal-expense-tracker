@@ -9269,14 +9269,16 @@ function SettingsSheet({
             )}
           </i>
           <span className="nm">
-            <b>{profile?.name || "Local profile"}</b>
+            <span className="mfs-profile-card-name-row">
+              <b>{profile?.name || "Local profile"}</b>
+              <span
+                className={`mfs-profile-status-pill${isConnected ? (isOffline ? " is-offline" : " is-synced") : ""}`}
+              >
+                <span className="mfs-profile-status-dot" aria-hidden="true" />
+                {isConnected ? (isOffline ? "Offline" : "Synced") : "Local"}
+              </span>
+            </span>
             <small>{profile?.email || "Data stays on this device"}</small>
-          </span>
-          <span
-            className={`mfs-profile-status-pill${isConnected ? (isOffline ? " is-offline" : " is-synced") : ""}`}
-          >
-            <span className="mfs-profile-status-dot" aria-hidden="true" />
-            {isConnected ? (isOffline ? "Offline" : "Synced") : "Local"}
           </span>
           <span className="settings-chevron" aria-hidden="true">
             <Icon n="r" />
