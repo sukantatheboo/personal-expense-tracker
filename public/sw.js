@@ -422,12 +422,16 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = new URL(
     event.notification.data?.url || self.registration.scope,
-    self.location.origin,
+    self.registration.scope,
   ).toString();
-  const targetTab =
-    event.notification.data?.tab ||
-    new URL(targetUrl).searchParams.get("tab") ||
-    "";
+  let targetTab = event.notification.data?.tab || "";
+  if (!targetTab) {
+    try {
+      targetTab = new URL(targetUrl).searchParams.get("tab") || "";
+    } catch {
+      targetTab = "";
+    }
+  }
 
   event.waitUntil(
     self.clients

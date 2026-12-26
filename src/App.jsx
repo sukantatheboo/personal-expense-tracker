@@ -22,6 +22,7 @@ import {
   STORAGE_KEYS,
   currentMonth,
   formatDate,
+  getAccountCurrency,
   getSavingsAccountId,
   isAccountId,
   isCashCard,
@@ -752,12 +753,6 @@ function mergeAccountSettings(
       cardObj?.initialBalance !== null &&
       String(cardObj.initialBalance).trim() !== "" &&
       Number.isFinite(Number(cardObj.initialBalance));
-    if (hasBalKey && hasCardInit) {
-      const bVal = roundMoney(Math.max(0, Number(balancesObj[cardId])));
-      const cVal = roundMoney(Math.max(0, Number(cardObj.initialBalance)));
-      if (bVal === 0 && cVal > 0) return cVal;
-      return bVal;
-    }
     if (hasBalKey) return roundMoney(Math.max(0, Number(balancesObj[cardId])));
     if (hasCardInit)
       return roundMoney(Math.max(0, Number(cardObj.initialBalance)));
@@ -3464,6 +3459,18 @@ export default function App() {
       to: transaction.toAccount,
       dir: transaction.direction === "increase" ? "up" : "down",
       amt: transaction.amount,
+      ...(transaction.type === "transfer" && transaction.toAmount != null
+        ? { toAmount: transaction.toAmount }
+        : {}),
+      ...(transaction.type === "transfer" && transaction.exchangeRate != null
+        ? { exchangeRate: transaction.exchangeRate }
+        : {}),
+      ...(transaction.type === "transfer" && transaction.fromCurrency
+        ? { fromCurrency: transaction.fromCurrency }
+        : {}),
+      ...(transaction.type === "transfer" && transaction.toCurrency
+        ? { toCurrency: transaction.toCurrency }
+        : {}),
       note: transaction.description,
       date: transaction.date,
       balanceBefore: transaction.balanceBefore,
@@ -3965,6 +3972,24 @@ export default function App() {
         from === to
       )
         return false;
+      const cardsForTx = Array.isArray(accountData?.settings?.cards)
+        ? accountData.settings.cards
+        : [];
+      const fromCurrency = getAccountCurrency(from, cardsForTx);
+      const toCurrency = getAccountCurrency(to, cardsForTx);
+      if (fromCurrency !== toCurrency) {
+        const parsedToAmount = parseAmount(form.toAmount ?? form.receivedAmount);
+        if (!Number.isFinite(parsedToAmount) || parsedToAmount <= 0) {
+          return false;
+        }
+        const cleanToAmount = roundMoney(parsedToAmount);
+        transaction.fromCurrency = fromCurrency;
+        transaction.toCurrency = toCurrency;
+        transaction.toAmount = cleanToAmount;
+        transaction.exchangeRate = Number(
+          (cleanToAmount / roundMoney(amount)).toFixed(6),
+        );
+      }
     } else {
       return false;
     }
@@ -4009,10 +4034,24 @@ export default function App() {
         from === to
       )
         return false;
+      const cardsForTx = Array.isArray(accountData?.settings?.cards)
+        ? accountData.settings.cards
+        : [];
+      const fromCurrency = getAccountCurrency(from, cardsForTx);
+      const toCurrency = getAccountCurrency(to, cardsForTx);
+      if (fromCurrency !== toCurrency) {
+        const parsedToAmount = parseAmount(form.toAmount ?? form.receivedAmount);
+        if (!Number.isFinite(parsedToAmount) || parsedToAmount <= 0) {
+          return false;
+        }
+      }
     } else {
       return false;
     }
     const now = Date.now();
+    const cardsForUpdate = Array.isArray(accountData?.settings?.cards)
+      ? accountData.settings.cards
+      : [];
     setAccountData((current) => ({
       ...current,
       settings: {
@@ -4036,8 +4075,23 @@ export default function App() {
           updated.account = form.acct;
           updated.direction = form.dir === "up" ? "increase" : "decrease";
         } else if (type === "transfer") {
-          updated.fromAccount = form.fromAccount || form.acct;
-          updated.toAccount = form.toAccount || form.to;
+          const from = form.fromAccount || form.acct;
+          const to = form.toAccount || form.to;
+          updated.fromAccount = from;
+          updated.toAccount = to;
+          const fromCurrency = getAccountCurrency(from, cardsForUpdate);
+          const toCurrency = getAccountCurrency(to, cardsForUpdate);
+          if (fromCurrency !== toCurrency) {
+            const cleanToAmount = roundMoney(
+              parseAmount(form.toAmount ?? form.receivedAmount),
+            );
+            updated.fromCurrency = fromCurrency;
+            updated.toCurrency = toCurrency;
+            updated.toAmount = cleanToAmount;
+            updated.exchangeRate = Number(
+              (cleanToAmount / roundMoney(amount)).toFixed(6),
+            );
+          }
         }
         return updated;
       }),
@@ -4955,11 +5009,29 @@ export default function App() {
                 : entry.type === "transfer"
                   ? "Account Transfer"
                   : `Balance Adjustment (${entry.direction || "adjust"})`;
+        const acctCurrency =
+          entry.type === "transfer"
+            ? entry.fromCurrency ||
+              getAccountCurrency(entry.fromAccount || entry.account, cardsList)
+            : getAccountCurrency(entry.account, cardsList);
+        const receivedCurrency =
+          entry.type === "transfer"
+            ? entry.toCurrency || getAccountCurrency(entry.toAccount, cardsList)
+            : "";
+        const receivedAmount =
+          entry.type === "transfer" &&
+          receivedCurrency &&
+          receivedCurrency !== acctCurrency
+            ? entry.toAmount ?? ""
+            : "";
         return [
           entry.date,
           entry.description,
           entry.category,
           entry.amount ?? "",
+          acctCurrency,
+          receivedAmount,
+          receivedAmount !== "" ? receivedCurrency : "",
           acctLabel,
           typeLabel,
           entry.balanceBefore ?? "",
@@ -4971,11 +5043,14 @@ export default function App() {
         "Date",
         "Description",
         "Category",
-        "Amount (BDT)",
+        "Amount",
+        "Currency",
+        "Received Amount",
+        "Received Currency",
         "Payment account",
         "Type",
-        "Balance Before (BDT)",
-        "Balance After (BDT)",
+        "Balance Before",
+        "Balance After",
       ],
       ...ledgerRows,
     ];

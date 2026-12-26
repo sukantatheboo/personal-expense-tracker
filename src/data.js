@@ -431,6 +431,53 @@ export function isMfsCard(card) {
   );
 }
 
+export function getAccountCurrency(accountId, cards = []) {
+  const trimmed = typeof accountId === "string" ? accountId.trim() : "";
+  const safeCards = Array.isArray(cards) ? cards : [];
+  if (!trimmed || trimmed === "cash") {
+    const cashCard = safeCards.find(isCashCard);
+    if (cashCard?.currency) {
+      return String(cashCard.currency).trim().toUpperCase().slice(0, 8) || "BDT";
+    }
+    return "BDT";
+  }
+  const match = safeCards.find((c) => c?.id === trimmed);
+  if (!match) return "BDT";
+  if (isCashCard(match)) {
+    return String(match.currency || "BDT").trim().toUpperCase().slice(0, 8) || "BDT";
+  }
+  return !match.currency || String(match.currency).toUpperCase() === "USD"
+    ? "BDT"
+    : String(match.currency).trim().toUpperCase().slice(0, 8) || "BDT";
+}
+
+export function getCurrencySymbol(code = "BDT") {
+  const upper = String(code || "BDT").trim().toUpperCase();
+  const symbols = {
+    BDT: "৳",
+    USD: "$",
+    EUR: "€",
+    GBP: "£",
+    JPY: "¥",
+    INR: "₹",
+  };
+  return symbols[upper] || `${upper} `;
+}
+
+export function formatAmountWithCurrency(amount, code = "BDT") {
+  const num = Number(amount);
+  const safe = Number.isFinite(num) ? num : 0;
+  const upper = String(code || "BDT").trim().toUpperCase();
+  const symbol = getCurrencySymbol(upper);
+  const formatted = Math.abs(safe).toLocaleString(
+    upper === "BDT" || upper === "INR" ? "en-IN" : "en-US",
+    {
+      maximumFractionDigits: upper === "JPY" ? 0 : 2,
+    },
+  );
+  return safe < 0 ? `-${symbol}${formatted}` : `${symbol}${formatted}`;
+}
+
 export function isCreditCard(card) {
   if (!card || typeof card !== "object") return false;
   if (isSavingsCard(card) || isCashCard(card) || isMfsCard(card)) return false;
@@ -804,6 +851,50 @@ export function computeAccountBalances(
         rawDir === "up" || rawDir === "increase" ? "increase" : "decrease";
       const createdAt = parseTimestampMs(tx.createdAt);
       const updatedAt = parseTimestampMs(tx.updatedAt) || createdAt;
+      const rawToAmt = Number(tx.toAmount ?? tx.to_amount ?? tx.receivedAmount);
+      const rawFxRate = Number(tx.exchangeRate ?? tx.exchange_rate);
+      const fromCurrency =
+        rawType === "transfer"
+          ? String(
+              tx.fromCurrency ||
+                tx.from_currency ||
+                getAccountCurrency(fromAcct, safeCards),
+            )
+              .trim()
+              .toUpperCase()
+              .slice(0, 8) || "BDT"
+          : "";
+      const toCurrency =
+        rawType === "transfer"
+          ? String(
+              tx.toCurrency ||
+                tx.to_currency ||
+                getAccountCurrency(toAcct, safeCards),
+            )
+              .trim()
+              .toUpperCase()
+              .slice(0, 8) || "BDT"
+          : "";
+      const toAmountPoisha =
+        rawType === "transfer" && Number.isFinite(rawToAmt) && rawToAmt > 0
+          ? toPoisha(rawToAmt)
+          : rawType === "transfer" &&
+              Number.isFinite(rawFxRate) &&
+              rawFxRate > 0 &&
+              fromCurrency !== toCurrency
+            ? Math.round(amountPoisha * rawFxRate)
+            : amountPoisha;
+      const exchangeRate =
+        rawType === "transfer" &&
+        Number.isFinite(rawFxRate) &&
+        rawFxRate > 0
+          ? rawFxRate
+          : rawType === "transfer" &&
+              amountPoisha > 0 &&
+              toAmountPoisha > 0 &&
+              toAmountPoisha !== amountPoisha
+            ? Number((toAmountPoisha / amountPoisha).toFixed(6))
+            : null;
 
       rawEvents.push({
         id: String(tx.id || ""),
@@ -814,6 +905,15 @@ export function computeAccountBalances(
         updatedAt,
         amountPoisha,
         amount: fromPoisha(amountPoisha),
+        ...(rawType === "transfer"
+          ? {
+              toAmountPoisha,
+              toAmount: fromPoisha(toAmountPoisha),
+              fromCurrency,
+              toCurrency,
+              ...(exchangeRate !== null ? { exchangeRate } : {}),
+            }
+          : {}),
         description: String(tx.description ?? tx.note ?? ""),
         category:
           rawType === "income"
@@ -940,6 +1040,10 @@ export function computeAccountBalances(
         }
       }
     } else if (ev.type === "transfer") {
+      const creditPoisha =
+        Number.isFinite(ev.toAmountPoisha) && ev.toAmountPoisha > 0
+          ? ev.toAmountPoisha
+          : pAmt;
       totalAccountTransfersPoisha += pAmt;
       if (ev.fromAccount && ev.fromAccount !== ev.toAccount) {
         ensureAccountInitialized(ev.fromAccount);
@@ -962,13 +1066,13 @@ export function computeAccountBalances(
         ensureAccountInitialized(ev.toAccount);
         const toBeforeP = runningPoishaBalances[ev.toAccount] || 0;
         const toAfterP = creditCardIds.has(ev.toAccount)
-          ? toBeforeP - pAmt
-          : toBeforeP + pAmt;
+          ? toBeforeP - creditPoisha
+          : toBeforeP + creditPoisha;
         runningPoishaBalances[ev.toAccount] = toAfterP;
         if (creditCardIds.has(ev.toAccount)) {
-          addDebitPoisha(ev.toAccount, pAmt);
+          addDebitPoisha(ev.toAccount, creditPoisha);
         } else {
-          addCreditPoisha(ev.toAccount, pAmt);
+          addCreditPoisha(ev.toAccount, creditPoisha);
         }
         toBalanceBefore = fromPoisha(toBeforeP);
         toBalanceAfter = fromPoisha(toAfterP);
@@ -979,7 +1083,11 @@ export function computeAccountBalances(
       }
     }
 
-    const { amountPoisha: _amountPoisha, ...restEvent } = ev;
+    const {
+      amountPoisha: _amountPoisha,
+      toAmountPoisha: _toAmountPoisha,
+      ...restEvent
+    } = ev;
     const enriched = {
       ...restEvent,
       balanceBefore,
@@ -1034,6 +1142,7 @@ export function computeAccountBalances(
     cardNameMap.set("cash", "Cash");
   }
   const reconciliationAccounts = {};
+  const currencyTotalsPoisha = {};
   let discrepancyCount = 0;
   let totalOpeningPoisha = 0;
   let totalCreditsPoisha = 0;
@@ -1045,6 +1154,7 @@ export function computeAccountBalances(
   for (const acctId of accountIds) {
     if (!acctId || acctId === "date") continue;
     if (acctId === "cash" && cashAccountId !== "cash") continue;
+    const currency = getAccountCurrency(acctId, safeCards);
     const openP = openingPoishaMap[acctId] || 0;
     const credP = creditsPoishaByAccount[acctId] || 0;
     const debP = debitsPoishaByAccount[acctId] || 0;
@@ -1062,6 +1172,20 @@ export function computeAccountBalances(
     if (!isBalanced) {
       discrepancyCount += 1;
     }
+    if (!currencyTotalsPoisha[currency]) {
+      currencyTotalsPoisha[currency] = {
+        opening: 0,
+        credits: 0,
+        debits: 0,
+        expectedBalance: 0,
+        currentBalance: 0,
+      };
+    }
+    currencyTotalsPoisha[currency].opening += openP;
+    currencyTotalsPoisha[currency].credits += credP;
+    currencyTotalsPoisha[currency].debits += debP;
+    currencyTotalsPoisha[currency].expectedBalance += expectedP;
+    currencyTotalsPoisha[currency].currentBalance += currentP;
     totalOpeningPoisha += openP;
     totalCreditsPoisha += credP;
     totalDebitsPoisha += debP;
@@ -1072,6 +1196,7 @@ export function computeAccountBalances(
     reconciliationAccounts[acctId] = {
       id: acctId,
       name: cardNameMap.get(acctId) || (acctId === "cash" ? "Cash" : acctId),
+      currency,
       type: creditCardIds.has(acctId)
         ? "credit"
         : acctId === cashAccountId || acctId === "cash"
@@ -1087,10 +1212,28 @@ export function computeAccountBalances(
     };
   }
 
+  const currencies = Object.keys(currencyTotalsPoisha).sort();
+  const hasMixedCurrencies = currencies.length > 1;
+  const currencyTotals = Object.fromEntries(
+    Object.entries(currencyTotalsPoisha).map(([code, vals]) => [
+      code,
+      {
+        opening: fromPoisha(vals.opening),
+        credits: fromPoisha(vals.credits),
+        debits: fromPoisha(vals.debits),
+        expectedBalance: fromPoisha(vals.expectedBalance),
+        currentBalance: fromPoisha(vals.currentBalance),
+      },
+    ]),
+  );
+
   const reconciliation = {
     isBalanced: discrepancyCount === 0,
     accountCount: Object.keys(reconciliationAccounts).length,
     discrepancyCount,
+    currencies,
+    hasMixedCurrencies,
+    currencyTotals,
     totalOpening: fromPoisha(totalOpeningPoisha),
     totalCredits: fromPoisha(totalCreditsPoisha),
     totalDebits: fromPoisha(totalDebitsPoisha),
@@ -1242,17 +1385,7 @@ export function loadAccountData(
         Number.isFinite(Number(card.initialBalance));
 
       let resolvedBalance = 0;
-      if (hasBalanceKey && hasCardInitBal) {
-        const balVal = cleanBalance(rawBalances[id]);
-        const initVal = cleanBalance(card.initialBalance);
-        if (balVal === initVal) {
-          resolvedBalance = balVal;
-        } else if (balVal === 0 && initVal > 0) {
-          resolvedBalance = initVal;
-        } else {
-          resolvedBalance = balVal;
-        }
-      } else if (hasBalanceKey) {
+      if (hasBalanceKey) {
         resolvedBalance = cleanBalance(rawBalances[id]);
       } else if (hasCardInitBal) {
         resolvedBalance = cleanBalance(card.initialBalance);
@@ -1425,6 +1558,32 @@ export function loadAccountData(
                   ? "decrease"
                   : item.direction,
             amount: roundMoney(Number(item.amount)),
+            ...(item.type === "transfer" &&
+            Number.isFinite(Number(item.toAmount ?? item.to_amount)) &&
+            Number(item.toAmount ?? item.to_amount) > 0
+              ? { toAmount: roundMoney(Number(item.toAmount ?? item.to_amount)) }
+              : {}),
+            ...(item.type === "transfer" &&
+            Number.isFinite(Number(item.exchangeRate ?? item.exchange_rate)) &&
+            Number(item.exchangeRate ?? item.exchange_rate) > 0
+              ? { exchangeRate: Number(item.exchangeRate ?? item.exchange_rate) }
+              : {}),
+            ...(item.type === "transfer" && (item.fromCurrency || item.from_currency)
+              ? {
+                  fromCurrency: String(item.fromCurrency || item.from_currency)
+                    .trim()
+                    .toUpperCase()
+                    .slice(0, 8),
+                }
+              : {}),
+            ...(item.type === "transfer" && (item.toCurrency || item.to_currency)
+              ? {
+                  toCurrency: String(item.toCurrency || item.to_currency)
+                    .trim()
+                    .toUpperCase()
+                    .slice(0, 8),
+                }
+              : {}),
             description:
               typeof item.description === "string"
                 ? item.description.slice(0, 80)

@@ -138,6 +138,21 @@ function spendBuildVersionPlugin() {
         next();
       });
     },
+    configurePreviewServer(server) {
+      const buildBase = "/personal-expense-tracker";
+      server.middlewares.use((req, _res, next) => {
+        if (typeof req.url === "string") {
+          if (req.url === buildBase) {
+            req.url = "/";
+          } else if (req.url.startsWith(`${buildBase}?`)) {
+            req.url = `/${req.url.slice(buildBase.length)}`;
+          } else if (req.url.startsWith(`${buildBase}/`)) {
+            req.url = req.url.slice(buildBase.length);
+          }
+        }
+        next();
+      });
+    },
     closeBundle() {
       try {
         const resolvedOutDir = resolve(process.cwd(), outDir);

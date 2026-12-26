@@ -1075,16 +1075,6 @@ export function mergeAccountDataWithRawSnapshot(
       resolvedBal = Number(rawBalances[id]);
     }
 
-    if (
-      hasCardInitBal &&
-      Number(card.initialBalance) > 0 &&
-      resolvedBal === 0 &&
-      hasRawBal &&
-      Number(rawBalances[id]) === Number(card.initialBalance)
-    ) {
-      resolvedBal = Number(card.initialBalance);
-    }
-
     const cleanBal =
       Number.isFinite(resolvedBal) && resolvedBal >= 0
         ? roundMoney(resolvedBal)
@@ -1722,6 +1712,23 @@ export function sanitizeCloudPayload(data) {
     )
       continue;
 
+    const rawToAmount = Number(tx.toAmount ?? tx.to_amount ?? tx.receivedAmount);
+    const rawFxRate = Number(tx.exchangeRate ?? tx.exchange_rate);
+    const fromCurrency =
+      typeof (tx.fromCurrency ?? tx.from_currency) === "string"
+        ? String(tx.fromCurrency ?? tx.from_currency)
+            .trim()
+            .toUpperCase()
+            .slice(0, 8)
+        : "";
+    const toCurrency =
+      typeof (tx.toCurrency ?? tx.to_currency) === "string"
+        ? String(tx.toCurrency ?? tx.to_currency)
+            .trim()
+            .toUpperCase()
+            .slice(0, 8)
+        : "";
+
     sanitizedTx.push({
       ...tx,
       id,
@@ -1734,6 +1741,16 @@ export function sanitizeCloudPayload(data) {
       ...(type === "adjustment" && direction ? { direction } : {}),
       ...(fromAccount ? { fromAccount } : {}),
       ...(toAccount ? { toAccount } : {}),
+      ...(type === "transfer" &&
+      Number.isFinite(rawToAmount) &&
+      rawToAmount > 0
+        ? { toAmount: roundMoney(rawToAmount) }
+        : {}),
+      ...(type === "transfer" && Number.isFinite(rawFxRate) && rawFxRate > 0
+        ? { exchangeRate: rawFxRate }
+        : {}),
+      ...(type === "transfer" && fromCurrency ? { fromCurrency } : {}),
+      ...(type === "transfer" && toCurrency ? { toCurrency } : {}),
     });
   }
 

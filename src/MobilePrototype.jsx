@@ -12,6 +12,9 @@ import { App as CapacitorApp } from "@capacitor/app";
 import {
   computeAccountBalances,
   flushStorageWriteQueues,
+  formatAmountWithCurrency,
+  getAccountCurrency,
+  getCurrencySymbol,
   getSavingsAccountId,
   isHapticsEnabled,
   parseAmount,
@@ -631,6 +634,7 @@ function HeroAmountField({
   inputRef,
   placeholder = "0",
   ariaLabel = "Amount in taka",
+  currencySymbol = "৳",
   enterKeyHint = "done",
   onEnter,
   hasError = false,
@@ -659,7 +663,7 @@ function HeroAmountField({
       >
         <div className="amt-hero-inner">
           <span className="amt-hero-currency" aria-hidden="true">
-            ৳
+            {currencySymbol}
           </span>
           <input
             name="amount"
@@ -1389,8 +1393,14 @@ const ExpenseRow = memo(function ExpenseRow({
         <em className="na">Add amount</em>
       ) : (
         <b className={amountClass}>
-          {amountPrefix}
-          {M(e.amt)}
+          {isTx &&
+          e.type === "transfer" &&
+          e.fromCurrency &&
+          e.toCurrency &&
+          e.fromCurrency !== e.toCurrency &&
+          Number(e.toAmount) > 0
+            ? `${amountPrefix}${formatAmountWithCurrency(e.amt, e.fromCurrency)} → +${formatAmountWithCurrency(e.toAmount, e.toCurrency)}`
+            : `${amountPrefix}${formatAmountWithCurrency(e.amt, isTx ? e.fromCurrency || getAccountCurrency(e.from || e.acct, cards) : getAccountCurrency(e.acct, cards))}`}
         </b>
       )}
     </button>
@@ -1580,9 +1590,13 @@ function Sheet({
       }
       const root = document.querySelector(".mobile-prototype");
       if (root && !root.querySelector(".sh")) {
+        root.removeAttribute("data-sheet-open");
+        root.removeAttribute("data-sheet-closing");
         root.removeAttribute("data-sheet-dragging");
         root.removeAttribute("data-sheet-entered");
         root.style.removeProperty("--sheet-drag-progress");
+        root.style.removeProperty("--sheet-exit-duration");
+        root.style.removeProperty("--sheet-fade-duration");
         root.style.removeProperty("--sheet-exit-ease");
       }
     };
@@ -6629,6 +6643,7 @@ function AddSheet({
     acct: resolvedTxFrom,
     fromAccount: resolvedTxTransferFrom,
     toAccount: resolvedTxTo,
+    toAmount: "",
     note: "",
   });
   const [amtError, setAmtError] = useState("");
@@ -6657,13 +6672,29 @@ function AddSheet({
     (!hasUnfrozenTxCard || !toCardIsFrozen);
   const txAmtNum = parseAmount(f.amt);
   const hasValidTxAmt = Number.isFinite(txAmtNum) && txAmtNum > 0;
+  const txFromCurrency = isTransfer
+    ? getAccountCurrency(tx.fromAccount, cards)
+    : getAccountCurrency(tx.acct, cards);
+  const txToCurrency = isTransfer
+    ? getAccountCurrency(tx.toAccount, cards)
+    : txFromCurrency;
+  const isCrossCurrencyTx =
+    isTransfer &&
+    Boolean(tx.fromAccount) &&
+    Boolean(tx.toAccount) &&
+    tx.fromAccount !== tx.toAccount &&
+    txFromCurrency !== txToCurrency;
+  const txToAmtNum = parseAmount(tx.toAmount);
+  const hasValidTxToAmt =
+    !isCrossCurrencyTx || (Number.isFinite(txToAmtNum) && txToAmtNum > 0);
   const canSaveTx =
     hasValidTxAmt &&
     txAccountOptions.length > 0 &&
     (!isTransfer ||
       (txAccountOptions.length >= 2 &&
         tx.fromAccount !== tx.toAccount &&
-        !fromCardIsFrozen));
+        !fromCardIsFrozen &&
+        hasValidTxToAmt));
   const isTransferDisabledForCardCount =
     isTransfer && txAccountOptions.length < 2;
 
@@ -6728,6 +6759,13 @@ function AddSheet({
       triggerHaptic("warning");
       return;
     }
+    if (isCrossCurrencyTx && !hasValidTxToAmt) {
+      setAmtError(
+        `Enter the amount received in ${txToCurrency} (cross-currency transfer).`,
+      );
+      triggerHaptic("warning");
+      return;
+    }
     if (!canSaveTx) {
       setAmtError("Enter a valid amount greater than ৳0.");
       triggerHaptic("warning");
@@ -6744,6 +6782,7 @@ function AddSheet({
       date: f.date,
       fromAccount: tx.fromAccount,
       toAccount: tx.toAccount,
+      ...(isCrossCurrencyTx ? { toAmount: tx.toAmount } : {}),
     });
   };
 
@@ -6885,12 +6924,17 @@ function AddSheet({
         onBlur={() => setAmtTouched(true)}
         inputRef={amtInputRef}
         placeholder="0"
+        currencySymbol={
+          isTxMode
+            ? getCurrencySymbol(txFromCurrency)
+            : getCurrencySymbol(getAccountCurrency(f.acct, cards))
+        }
         enterKeyHint="done"
         ariaLabel={
           mode === "income"
-            ? "Income amount in taka"
+            ? `Income amount in ${txFromCurrency}`
             : mode === "transfer"
-              ? "Transfer amount in taka"
+              ? `Transfer amount in ${txFromCurrency}`
               : f.cat === "Savings"
                 ? "Savings transfer amount"
                 : "Expense amount"
@@ -6985,6 +7029,19 @@ function AddSheet({
                 ariaLabel="Transfer to account"
                 onPick={(value) => setTxField("toAccount", value)}
               />
+
+              {isCrossCurrencyTx && (
+                <CrossCurrencyTransferField
+                  fromCurrency={txFromCurrency}
+                  toCurrency={txToCurrency}
+                  sendAmount={txAmtNum}
+                  value={tx.toAmount}
+                  onChange={(val) => {
+                    setTxField("toAmount", val);
+                    if (amtError) setAmtError("");
+                  }}
+                />
+              )}
             </>
           )}
 
@@ -7309,6 +7366,66 @@ function getCardMaskedSubtitle(card) {
   return { dots: "••••", tail: (digits || "4821").padStart(4, "0") };
 }
 
+function CrossCurrencyTransferField({
+  fromCurrency,
+  toCurrency,
+  sendAmount,
+  value,
+  onChange,
+}) {
+  const receivedNum = parseAmount(value);
+  const hasValidRate =
+    Number.isFinite(sendAmount) &&
+    sendAmount > 0 &&
+    Number.isFinite(receivedNum) &&
+    receivedNum > 0;
+  const toSymbol = getCurrencySymbol(toCurrency);
+  const rateText = hasValidRate
+    ? `1 ${fromCurrency} = ${(receivedNum / sendAmount).toFixed(4)} ${toCurrency}`
+    : "";
+
+  return (
+    <div className="cross-currency-box">
+      <span className="lbl">Amount received ({toCurrency}) *</span>
+      <p className="hint" style={{ margin: "2px 0 8px", textAlign: "left" }}>
+        Cross-currency transfer ({fromCurrency} → {toCurrency}). Enter the exact{" "}
+        {toCurrency} amount credited to avoid a 1:1 error.
+      </p>
+      <input
+        name="receivedAmount"
+        type="text"
+        inputMode="decimal"
+        className="in"
+        aria-label={`Amount received in ${toCurrency}`}
+        placeholder={`${toSymbol}0.00`}
+        value={value}
+        onChange={(e) => {
+          let next = e.target.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
+          if (next.startsWith(".")) next = `0${next}`;
+          const firstDot = next.indexOf(".");
+          if (firstDot !== -1) {
+            next = `${next.slice(0, firstDot).slice(0, 9)}.${next
+              .slice(firstDot + 1)
+              .replace(/\./g, "")
+              .slice(0, 2)}`;
+          } else {
+            next = next.slice(0, 9);
+          }
+          onChange(next);
+        }}
+      />
+      {rateText && (
+        <small
+          className="hint"
+          style={{ display: "block", marginTop: 6, textAlign: "left" }}
+        >
+          Effective rate: {rateText}
+        </small>
+      )}
+    </div>
+  );
+}
+
 function TxAccountCardGrid({
   value,
   options = [],
@@ -7489,6 +7606,7 @@ function TxSheet({
     date: ld(),
     fromAccount: defaultTransferFrom,
     toAccount: defaultTo,
+    toAmount: "",
   });
   const [amtError, setAmtError] = useState("");
   const amtInputRef = useRef(null);
@@ -7508,13 +7626,29 @@ function TxSheet({
     (!hasUnfrozenCard || !toCardIsFrozen);
   const amtNum = parseAmount(g.amt);
   const hasValidAmt = Number.isFinite(amtNum) && amtNum > 0;
+  const txFromCurrency = tr
+    ? getAccountCurrency(g.fromAccount, cards)
+    : getAccountCurrency(g.acct, cards);
+  const txToCurrency = tr
+    ? getAccountCurrency(g.toAccount, cards)
+    : txFromCurrency;
+  const isCrossCurrency =
+    tr &&
+    Boolean(g.fromAccount) &&
+    Boolean(g.toAccount) &&
+    g.fromAccount !== g.toAccount &&
+    txFromCurrency !== txToCurrency;
+  const toAmtNum = parseAmount(g.toAmount);
+  const hasValidToAmt =
+    !isCrossCurrency || (Number.isFinite(toAmtNum) && toAmtNum > 0);
   const canSave =
     hasValidAmt &&
     accountOptions.length > 0 &&
     (!tr ||
       (accountOptions.length >= 2 &&
         g.fromAccount !== g.toAccount &&
-        !fromCardIsFrozen));
+        !fromCardIsFrozen &&
+        hasValidToAmt));
 
   const handleSaveTx = () => {
     if (!hasValidAmt) {
@@ -7540,6 +7674,13 @@ function TxSheet({
     }
     if (tr && g.fromAccount === g.toAccount) {
       setAmtError("Select two different accounts for a transfer.");
+      triggerHaptic("warning");
+      return;
+    }
+    if (isCrossCurrency && !hasValidToAmt) {
+      setAmtError(
+        `Enter the amount received in ${txToCurrency} (cross-currency transfer).`,
+      );
       triggerHaptic("warning");
       return;
     }
@@ -7670,8 +7811,9 @@ function TxSheet({
         }}
         inputRef={amtInputRef}
         placeholder="0"
+        currencySymbol={getCurrencySymbol(txFromCurrency)}
         enterKeyHint="done"
-        ariaLabel={`${g.type === "adjust" ? "Adjustment" : g.type === "transfer" ? "Transfer" : "Income"} amount in taka`}
+        ariaLabel={`${g.type === "adjust" ? "Adjustment" : g.type === "transfer" ? "Transfer" : "Income"} amount in ${txFromCurrency}`}
         hasError={Boolean(amtError)}
         errorMessage={amtError}
         onEnter={() => {
@@ -7746,6 +7888,19 @@ function TxSheet({
             ariaLabel="Transfer to account"
             onPick={(value) => set("toAccount", value)}
           />
+
+          {isCrossCurrency && (
+            <CrossCurrencyTransferField
+              fromCurrency={txFromCurrency}
+              toCurrency={txToCurrency}
+              sendAmount={amtNum}
+              value={g.toAmount}
+              onChange={(val) => {
+                set("toAmount", val);
+                if (amtError) setAmtError("");
+              }}
+            />
+          )}
         </>
       )}
 
@@ -7900,6 +8055,7 @@ function AccountTxDetailSheet({
     toAccount: tx.to
       ? tx.to
       : cards.find((c) => c.id !== fallbackFrom)?.id || "",
+    toAmount: tx.toAmount ?? "",
   });
   const [amtError, setAmtError] = useState("");
   const amtInputRef = useRef(null);
@@ -7921,6 +8077,21 @@ function AccountTxDetailSheet({
     cards.find((c) => c.id === normFrom)?.frozen,
   );
   const toCardIsFrozen = Boolean(cards.find((c) => c.id === normTo)?.frozen);
+  const txFromCurrency = tr
+    ? getAccountCurrency(normFrom, cards)
+    : getAccountCurrency(g.acct, cards);
+  const txToCurrency = tr
+    ? getAccountCurrency(normTo, cards)
+    : txFromCurrency;
+  const isCrossCurrency =
+    tr &&
+    Boolean(normFrom) &&
+    Boolean(normTo) &&
+    normFrom !== normTo &&
+    txFromCurrency !== txToCurrency;
+  const toAmtNum = parseAmount(g.toAmount);
+  const hasValidToAmt =
+    !isCrossCurrency || (Number.isFinite(toAmtNum) && toAmtNum > 0);
   const canSwap =
     allTransferOptions.length >= 2 &&
     Boolean(normFrom) &&
@@ -7935,7 +8106,8 @@ function AccountTxDetailSheet({
         Boolean(normFrom) &&
         Boolean(normTo) &&
         normFrom !== normTo &&
-        !fromCardIsFrozen
+        !fromCardIsFrozen &&
+        hasValidToAmt
       : singleAccountOptions.length > 0 && Boolean(g.acct));
 
   const handleSaveAccountTx = () => {
@@ -7955,6 +8127,13 @@ function AccountTxDetailSheet({
       triggerHaptic("warning");
       return;
     }
+    if (isCrossCurrency && !hasValidToAmt) {
+      setAmtError(
+        `Enter the amount received in ${txToCurrency} (cross-currency transfer).`,
+      );
+      triggerHaptic("warning");
+      return;
+    }
     if (!canSave) {
       setAmtError("Select a valid account and amount greater than ৳0.");
       triggerHaptic("warning");
@@ -7966,6 +8145,7 @@ function AccountTxDetailSheet({
       ...g,
       fromAccount: tr ? normFrom : g.fromAccount,
       toAccount: tr ? normTo : g.toAccount,
+      ...(isCrossCurrency ? { toAmount: g.toAmount } : {}),
     });
   };
 
@@ -8084,8 +8264,9 @@ function AccountTxDetailSheet({
         }}
         inputRef={amtInputRef}
         placeholder="0"
+        currencySymbol={getCurrencySymbol(txFromCurrency)}
         enterKeyHint="done"
-        ariaLabel="Transaction amount in taka"
+        ariaLabel={`Transaction amount in ${txFromCurrency}`}
         hasError={Boolean(amtError)}
         errorMessage={amtError}
         onEnter={() => {
@@ -8157,6 +8338,19 @@ function AccountTxDetailSheet({
             ariaLabel="Transfer to account"
             onPick={(value) => set("toAccount", value)}
           />
+
+          {isCrossCurrency && (
+            <CrossCurrencyTransferField
+              fromCurrency={txFromCurrency}
+              toCurrency={txToCurrency}
+              sendAmount={amtNum}
+              value={g.toAmount}
+              onChange={(val) => {
+                set("toAmount", val);
+                if (amtError) setAmtError("");
+              }}
+            />
+          )}
         </>
       ) : (
         <>
@@ -12083,7 +12277,17 @@ function ProfileSettingsPage({
               <b>Ledger reconciliation</b>
               <small>
                 {S?.reconciliation?.isBalanced !== false
-                  ? `Opening + Credits − Debits = ${money(S?.reconciliation?.totalCurrentBalance || 0)}`
+                  ? S?.reconciliation?.hasMixedCurrencies &&
+                    S?.reconciliation?.currencyTotals
+                    ? Object.entries(S.reconciliation.currencyTotals)
+                        .map(([code, vals]) =>
+                          formatAmountWithCurrency(
+                            vals.currentBalance || 0,
+                            code,
+                          ),
+                        )
+                        .join(" · ")
+                    : `Opening + Credits − Debits = ${money(S?.reconciliation?.totalCurrentBalance || 0)}`
                   : `${S?.reconciliation?.discrepancyCount || 1} account discrepancy detected`}
               </small>
             </span>
@@ -12492,7 +12696,17 @@ function AppSettingsPage({
               <b>Ledger reconciliation check</b>
               <small>
                 {reconciliation.isBalanced
-                  ? `Opening + Credits − Debits = ${money(reconciliation.totalCurrentBalance || 0)}`
+                  ? reconciliation.hasMixedCurrencies &&
+                    reconciliation.currencyTotals
+                    ? Object.entries(reconciliation.currencyTotals)
+                        .map(([code, vals]) =>
+                          formatAmountWithCurrency(
+                            vals.currentBalance || 0,
+                            code,
+                          ),
+                        )
+                        .join(" · ")
+                    : `Opening + Credits − Debits = ${money(reconciliation.totalCurrentBalance || 0)}`
                   : `${reconciliation.discrepancyCount} account discrepancy detected`}
               </small>
             </span>
@@ -12513,31 +12727,44 @@ function AppSettingsPage({
             role="region"
             aria-label="Ledger reconciliation details"
           >
-            <div className="mfs-reconcile-formula">
-              <div>
-                <span>Opening</span>
-                <b>{money(reconciliation.totalOpening || 0)}</b>
+            {reconciliation.hasMixedCurrencies ? (
+              <div
+                className="hint"
+                style={{
+                  margin: "0 0 10px",
+                  textAlign: "left",
+                  fontSize: "12px",
+                }}
+              >
+                Multi-currency wallets detected ({reconciliation.currencies?.join(", ")}). Each account is reconciled in its own currency below.
               </div>
-              <span className="mfs-reconcile-op">+</span>
-              <div>
-                <span>Credits</span>
-                <b className="is-credit">
-                  {money(reconciliation.totalCredits || 0)}
-                </b>
+            ) : (
+              <div className="mfs-reconcile-formula">
+                <div>
+                  <span>Opening</span>
+                  <b>{money(reconciliation.totalOpening || 0)}</b>
+                </div>
+                <span className="mfs-reconcile-op">+</span>
+                <div>
+                  <span>Credits</span>
+                  <b className="is-credit">
+                    {money(reconciliation.totalCredits || 0)}
+                  </b>
+                </div>
+                <span className="mfs-reconcile-op">−</span>
+                <div>
+                  <span>Debits</span>
+                  <b className="is-debit">
+                    {money(reconciliation.totalDebits || 0)}
+                  </b>
+                </div>
+                <span className="mfs-reconcile-op">=</span>
+                <div>
+                  <span>Current</span>
+                  <b>{money(reconciliation.totalCurrentBalance || 0)}</b>
+                </div>
               </div>
-              <span className="mfs-reconcile-op">−</span>
-              <div>
-                <span>Debits</span>
-                <b className="is-debit">
-                  {money(reconciliation.totalDebits || 0)}
-                </b>
-              </div>
-              <span className="mfs-reconcile-op">=</span>
-              <div>
-                <span>Current</span>
-                <b>{money(reconciliation.totalCurrentBalance || 0)}</b>
-              </div>
-            </div>
+            )}
             {reconcileAccounts.length > 0 && (
               <div className="mfs-reconcile-accounts">
                 {reconcileAccounts.map((acc) => (
@@ -12545,18 +12772,35 @@ function AppSettingsPage({
                     <div className="mfs-reconcile-acct-meta">
                       <b>{acc.name}</b>
                       <small>
-                        {money(acc.opening)} + {money(acc.credits)} −{" "}
-                        {money(acc.debits)}
+                        {formatAmountWithCurrency(
+                          acc.opening,
+                          acc.currency || "BDT",
+                        )}{" "}
+                        +{" "}
+                        {formatAmountWithCurrency(
+                          acc.credits,
+                          acc.currency || "BDT",
+                        )}{" "}
+                        −{" "}
+                        {formatAmountWithCurrency(
+                          acc.debits,
+                          acc.currency || "BDT",
+                        )}
                       </small>
                     </div>
                     <div className="mfs-reconcile-acct-bal">
-                      <b>{money(acc.currentBalance)}</b>
+                      <b>
+                        {formatAmountWithCurrency(
+                          acc.currentBalance,
+                          acc.currency || "BDT",
+                        )}
+                      </b>
                       <span
                         className={`mfs-reconcile-badge${acc.isBalanced ? " is-ok" : " is-warn"}`}
                       >
                         {acc.isBalanced
                           ? "✓ OK"
-                          : `Δ ${money(acc.discrepancy)}`}
+                          : `Δ ${formatAmountWithCurrency(acc.discrepancy, acc.currency || "BDT")}`}
                       </span>
                     </div>
                   </div>
@@ -14045,20 +14289,32 @@ export default function MobilePrototype({
     if (typeof window === "undefined") return;
     window.requestAnimationFrame(() => {
       const root = mobileRootRef.current;
-      if (
-        root &&
-        !document.querySelector('[role="dialog"][aria-modal="true"]')
-      ) {
+      const hasOpenSheetNode = Boolean(root?.querySelector(".sh"));
+      if (root && !hasOpenSheetNode) {
         root.removeAttribute("data-sheet-open");
         root.removeAttribute("data-sheet-entered");
         root.removeAttribute("data-sheet-closing");
         root.removeAttribute("data-sheet-dragging");
         root.style.removeProperty("--sheet-drag-progress");
+        root.style.removeProperty("--sheet-exit-duration");
+        root.style.removeProperty("--sheet-fade-duration");
         root.style.removeProperty("--sheet-exit-ease");
       }
       const dock =
         dockRef.current || document.querySelector(".mobile-prototype .dock");
       if (!dock) return;
+      if (!hasOpenSheetNode) {
+        dock.removeAttribute("data-scroll-hidden");
+        if (
+          dock.getAttribute("data-hidden") !== "true" &&
+          dock.getAttribute("data-keyboard-open") !== "true"
+        ) {
+          dock.inert = false;
+          if (dock.getAttribute("aria-hidden") === "true") {
+            dock.removeAttribute("aria-hidden");
+          }
+        }
+      }
       dock.style.transform = "";
       dock.style.visibility = "";
       dock.style.opacity = "";
