@@ -18,7 +18,14 @@ import {
   parseTimestampMs,
   roundMoney,
 } from "./data.js";
-import { hasAppPin, isSessionUnlocked } from "./security.js";
+import {
+  ENCRYPTED_STORAGE_FORMAT,
+  decryptData,
+  encryptData,
+  getSessionKey,
+  hasAppPin,
+  isSessionUnlocked,
+} from "./security.js";
 
 export const CLOUD_SYNC_USER_KEY = "spend-cloud-sync-user-v1";
 export const CLOUD_SYNC_OUTBOX_KEY = "spend-cloud-sync-outbox-v1";
@@ -135,11 +142,89 @@ export function readCachedSupabaseUserFromStorage() {
   return null;
 }
 
+let localCheckpointsMemoryCache = null;
+let localCheckpointsCacheKeyRef = null;
+let localCheckpointsWriteQueue = Promise.resolve();
+let cloudOutboxMemoryCache = null;
+let cloudOutboxCacheKeyRef = null;
+let cloudOutboxWriteQueue = Promise.resolve();
+
+function isEncryptedEnvelopeString(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      parsed &&
+        typeof parsed === "object" &&
+        parsed.format === ENCRYPTED_STORAGE_FORMAT &&
+        parsed.iv &&
+        parsed.ciphertext,
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function clearLocalCheckpointsMemoryCache() {
+  localCheckpointsMemoryCache = null;
+  localCheckpointsCacheKeyRef = null;
+  cloudOutboxMemoryCache = null;
+  cloudOutboxCacheKeyRef = null;
+}
+
+export function flushCloudSyncStorageQueues() {
+  return Promise.allSettled([
+    localCheckpointsWriteQueue,
+    cloudOutboxWriteQueue,
+  ]);
+}
+
+function getValidatedOutboxCache() {
+  const sessionKey = getSessionKey();
+  if (!hasAppPin()) {
+    return cloudOutboxMemoryCache;
+  }
+  if (!isSessionUnlocked() || !sessionKey || cloudOutboxCacheKeyRef !== sessionKey) {
+    cloudOutboxMemoryCache = null;
+    cloudOutboxCacheKeyRef = null;
+    return null;
+  }
+  return cloudOutboxMemoryCache;
+}
+
+function persistEncryptedOutboxEntry(entry, sessionKey) {
+  cloudOutboxMemoryCache = entry;
+  cloudOutboxCacheKeyRef = sessionKey;
+  const queued = cloudOutboxWriteQueue
+    .catch(() => {})
+    .then(async () => {
+      if (!hasAppPin() || !isSessionUnlocked() || getSessionKey() !== sessionKey) {
+        return false;
+      }
+      try {
+        const encrypted = await encryptData(entry, sessionKey);
+        localStorage.setItem(CLOUD_SYNC_OUTBOX_KEY, encrypted);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  cloudOutboxWriteQueue = queued;
+  return queued;
+}
+
 export function readCloudSyncOutbox(userId = null) {
   if (typeof window === "undefined") return null;
   try {
+    if (hasAppPin()) {
+      if (!isSessionUnlocked() || !getSessionKey()) return null;
+      const cached = getValidatedOutboxCache();
+      if (!cached || typeof cached !== "object") return null;
+      if (userId && cached.userId && cached.userId !== userId) return null;
+      return cached;
+    }
     const raw = localStorage.getItem(CLOUD_SYNC_OUTBOX_KEY);
-    if (!raw) return null;
+    if (!raw || isEncryptedEnvelopeString(raw)) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     if (userId && parsed.userId && parsed.userId !== userId) return null;
@@ -163,9 +248,12 @@ export function persistCloudSyncOutbox({
 } = {}) {
   if (typeof window === "undefined" || !userId) return false;
   try {
+    const pinProtected = hasAppPin();
+    if (pinProtected && (!isSessionUnlocked() || !getSessionKey())) {
+      return false;
+    }
     const existing = readCloudSyncOutbox(userId);
     const now = Date.now();
-    const pinProtected = hasAppPin();
     const entry = {
       userId,
       dirty: true,
@@ -182,6 +270,10 @@ export function persistCloudSyncOutbox({
         ? { snapshot: sanitizeCloudPayload(snapshot) }
         : {}),
     };
+    if (pinProtected) {
+      void persistEncryptedOutboxEntry(entry, getSessionKey());
+      return true;
+    }
     localStorage.setItem(CLOUD_SYNC_OUTBOX_KEY, JSON.stringify(entry));
     return true;
   } catch {
@@ -196,8 +288,26 @@ export function clearCloudSyncOutbox(
 ) {
   if (typeof window === "undefined") return false;
   try {
+    const pinProtected = hasAppPin();
+    if (pinProtected && (!isSessionUnlocked() || !getSessionKey())) {
+      // Explicit full wipe (no userId, e.g. Forgotten PIN reset): drop key outright.
+      if (!userId) {
+        cloudOutboxMemoryCache = null;
+        cloudOutboxCacheKeyRef = null;
+        localStorage.removeItem(CLOUD_SYNC_OUTBOX_KEY);
+        return true;
+      }
+      return false;
+    }
     const existing = readCloudSyncOutbox(userId);
-    if (!existing) return true;
+    if (!existing) {
+      if (!userId) {
+        cloudOutboxMemoryCache = null;
+        cloudOutboxCacheKeyRef = null;
+        localStorage.removeItem(CLOUD_SYNC_OUTBOX_KEY);
+      }
+      return true;
+    }
     if (userId && existing.userId && existing.userId !== userId) return false;
     const cleared = {
       userId: userId || existing.userId || "",
@@ -213,6 +323,10 @@ export function clearCloudSyncOutbox(
       lastSyncedLength: syncedSnapshotLength || existing.snapshotLength || 0,
       forceOverwrite: false,
     };
+    if (pinProtected) {
+      void persistEncryptedOutboxEntry(cleared, getSessionKey());
+      return true;
+    }
     localStorage.setItem(CLOUD_SYNC_OUTBOX_KEY, JSON.stringify(cleared));
     return true;
   } catch {
@@ -361,12 +475,86 @@ function snapshotHasMeaningfulRecords(data) {
   );
 }
 
+function getValidatedCheckpointsCache() {
+  const sessionKey = getSessionKey();
+  if (!isSessionUnlocked() || !sessionKey || localCheckpointsCacheKeyRef !== sessionKey) {
+    localCheckpointsMemoryCache = null;
+    localCheckpointsCacheKeyRef = null;
+    return null;
+  }
+  return localCheckpointsMemoryCache;
+}
+
+export async function hydrateLocalCheckpoints(sessionKey = getSessionKey()) {
+  if (typeof window === "undefined") return [];
+  if (!hasAppPin()) {
+    return readLocalCheckpointsRaw();
+  }
+  if (!isSessionUnlocked() || !sessionKey) {
+    localCheckpointsMemoryCache = null;
+    localCheckpointsCacheKeyRef = null;
+    return [];
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_CHECKPOINTS_KEY);
+    if (!raw) {
+      localCheckpointsMemoryCache = [];
+      localCheckpointsCacheKeyRef = sessionKey;
+      return [];
+    }
+    const decrypted = await decryptData(raw, sessionKey);
+    const items = Array.isArray(decrypted) ? decrypted : [];
+    localCheckpointsMemoryCache = items;
+    localCheckpointsCacheKeyRef = sessionKey;
+    return items;
+  } catch {
+    localCheckpointsMemoryCache = [];
+    localCheckpointsCacheKeyRef = sessionKey;
+    return [];
+  }
+}
+
+export async function hydrateCloudSyncOutbox(sessionKey = getSessionKey()) {
+  if (typeof window === "undefined") return null;
+  if (!hasAppPin()) {
+    return readCloudSyncOutbox();
+  }
+  if (!isSessionUnlocked() || !sessionKey) {
+    cloudOutboxMemoryCache = null;
+    cloudOutboxCacheKeyRef = null;
+    return null;
+  }
+  try {
+    const raw = localStorage.getItem(CLOUD_SYNC_OUTBOX_KEY);
+    if (!raw) {
+      cloudOutboxMemoryCache = null;
+      cloudOutboxCacheKeyRef = sessionKey;
+      return null;
+    }
+    const decrypted = await decryptData(raw, sessionKey);
+    const outbox =
+      decrypted && typeof decrypted === "object" && !Array.isArray(decrypted)
+        ? decrypted
+        : null;
+    cloudOutboxMemoryCache = outbox;
+    cloudOutboxCacheKeyRef = sessionKey;
+    return outbox;
+  } catch {
+    cloudOutboxMemoryCache = null;
+    cloudOutboxCacheKeyRef = sessionKey;
+    return null;
+  }
+}
+
 function readLocalCheckpointsRaw() {
   if (typeof window === "undefined") return [];
   try {
-    if (hasAppPin() && !isSessionUnlocked()) return [];
+    if (hasAppPin()) {
+      const cached = getValidatedCheckpointsCache();
+      return Array.isArray(cached) ? cached : [];
+    }
     const raw = localStorage.getItem(LOCAL_CHECKPOINTS_KEY);
-    if (!raw) return [];
+    if (!raw || isEncryptedEnvelopeString(raw)) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -374,9 +562,41 @@ function readLocalCheckpointsRaw() {
   }
 }
 
+function persistEncryptedCheckpoints(items, sessionKey) {
+  let current = Array.isArray(items) ? items : [];
+  localCheckpointsMemoryCache = current;
+  localCheckpointsCacheKeyRef = sessionKey;
+  const queued = localCheckpointsWriteQueue
+    .catch(() => {})
+    .then(async () => {
+      while (current.length > 0) {
+        if (!hasAppPin() || !isSessionUnlocked() || getSessionKey() !== sessionKey) {
+          return false;
+        }
+        try {
+          const encrypted = await encryptData(current, sessionKey);
+          localStorage.setItem(LOCAL_CHECKPOINTS_KEY, encrypted);
+          return true;
+        } catch {
+          if (current.length === 1) return false;
+          current = current.slice(0, Math.max(1, current.length - 2));
+          localCheckpointsMemoryCache = current;
+        }
+      }
+      return false;
+    });
+  localCheckpointsWriteQueue = queued;
+  return queued;
+}
+
 function writeLocalCheckpointsRaw(items) {
   if (typeof window === "undefined") return false;
-  if (hasAppPin() && !isSessionUnlocked()) return false;
+  if (hasAppPin()) {
+    const sessionKey = getSessionKey();
+    if (!isSessionUnlocked() || !sessionKey) return false;
+    void persistEncryptedCheckpoints(items, sessionKey);
+    return true;
+  }
   let current = Array.isArray(items) ? items : [];
   while (current.length > 0) {
     try {
@@ -410,7 +630,7 @@ export function captureLocalBackupCheckpoint(
   ].includes(type)
     ? type
     : "daily";
-  if (hasAppPin() && !isSessionUnlocked() && normalizedType !== "manual") {
+  if (hasAppPin() && (!isSessionUnlocked() || !getSessionKey())) {
     return null;
   }
   if (normalizedType !== "manual" && !snapshotHasMeaningfulRecords(data)) {
@@ -502,6 +722,9 @@ export async function listBackupCheckpoints(
   userId = null,
   { limit = 25 } = {},
 ) {
+  if (hasAppPin() && isSessionUnlocked() && getValidatedCheckpointsCache() === null) {
+    await hydrateLocalCheckpoints();
+  }
   const effectiveUser = userId || "local";
   const localItems = readLocalCheckpointsRaw()
     .filter(
@@ -757,6 +980,9 @@ export async function restoreBackupCheckpoint(
     }
   }
 
+  if (hasAppPin() && isSessionUnlocked() && getValidatedCheckpointsCache() === null) {
+    await hydrateLocalCheckpoints();
+  }
   const localMatch = readLocalCheckpointsRaw().find(
     (item) => String(item?.id) === String(checkpointId),
   );

@@ -43,6 +43,12 @@ import {
   otherSvg,
 } from "./categoryAssets.jsx";
 import {
+  clearLocalCheckpointsMemoryCache,
+  flushCloudSyncStorageQueues,
+  hydrateCloudSyncOutbox,
+  hydrateLocalCheckpoints,
+} from "./cloud-sync.js";
+import {
   setAppPin,
   verifyAppPin,
   getPinLockoutRemainingSeconds,
@@ -13294,8 +13300,16 @@ function SecuritySheet({ onClose, onBack, onLockNow }) {
   };
 
   const commitPin = useCallback(async (pin) => {
-    await flushStorageWriteQueues();
+    await Promise.allSettled([
+      flushStorageWriteQueues(),
+      flushCloudSyncStorageQueues(),
+    ]);
     await setAppPin(pin);
+    clearLocalCheckpointsMemoryCache();
+    await Promise.allSettled([
+      hydrateLocalCheckpoints(),
+      hydrateCloudSyncOutbox(),
+    ]);
     setPinSet(true);
     triggerHaptic("success");
     setStatusMsg("PIN passcode enabled successfully.");
@@ -13325,8 +13339,12 @@ function SecuritySheet({ onClose, onBack, onLockNow }) {
   };
 
   const handleRemovePin = async () => {
-    await flushStorageWriteQueues();
+    await Promise.allSettled([
+      flushStorageWriteQueues(),
+      flushCloudSyncStorageQueues(),
+    ]);
     await removeAppPin();
+    clearLocalCheckpointsMemoryCache();
     await disableBiometrics();
     setPinSet(false);
     setBiometricsConfigured(false);
@@ -14152,8 +14170,12 @@ export default function MobilePrototype({
   const handleConfirmResetPin = useCallback(async () => {
     setResetPinConfirmOpen(false);
     triggerHaptic("delete");
-    await flushStorageWriteQueues();
+    await Promise.allSettled([
+      flushStorageWriteQueues(),
+      flushCloudSyncStorageQueues(),
+    ]);
     await resetForgottenPin();
+    clearLocalCheckpointsMemoryCache();
     await disableBiometrics();
     markActive();
     onResetPin?.();

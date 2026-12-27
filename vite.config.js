@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { defineConfig } from "vite";
@@ -119,12 +120,85 @@ export function collectPrecacheAssets(resolvedOutDir) {
   return [...new Set([...indexAssets, ...builtAssets])].sort();
 }
 
+function buildProductionCsp(html) {
+  const inlineScriptHashes = [];
+  const scriptRegex = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+  let match;
+  while ((match = scriptRegex.exec(html)) !== null) {
+    const content = match[1];
+    if (content && content.trim()) {
+      const hash = createHash("sha256").update(content, "utf8").digest("base64");
+      inlineScriptHashes.push(`'sha256-${hash}'`);
+    }
+  }
+
+  const connectOrigins = new Set([
+    "'self'",
+    "https://*.supabase.co",
+    "wss://*.supabase.co",
+    "https://fonts.googleapis.com",
+    "https://fonts.gstatic.com",
+  ]);
+  const envSupabaseUrl = process.env.VITE_SUPABASE_URL;
+  if (envSupabaseUrl) {
+    try {
+      const parsed = new URL(envSupabaseUrl);
+      connectOrigins.add(parsed.origin);
+      if (parsed.protocol === "https:") {
+        connectOrigins.add(`wss://${parsed.host}`);
+      } else if (parsed.protocol === "http:") {
+        connectOrigins.add(`ws://${parsed.host}`);
+      }
+    } catch {
+      // ignore invalid env URL
+    }
+  }
+
+  const scriptSrc = ["'self'", ...new Set(inlineScriptHashes)].join(" ");
+  return [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "media-src 'self'",
+    `connect-src ${[...connectOrigins].join(" ")}`,
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
+
 function spendBuildVersionPlugin() {
   let outDir = "dist";
+  let isBuild = false;
   return {
     name: "spend-build-version",
     configResolved(config) {
       outDir = config.build.outDir || "dist";
+      isBuild = config.command === "build";
+    },
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        if (!isBuild) return html;
+        if (/http-equiv=["']Content-Security-Policy["']/i.test(html)) {
+          return html;
+        }
+        const csp = buildProductionCsp(html);
+        return [
+          {
+            tag: "meta",
+            attrs: {
+              "http-equiv": "Content-Security-Policy",
+              content: csp,
+            },
+            injectTo: "head-prepend",
+          },
+        ];
+      },
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

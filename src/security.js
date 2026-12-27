@@ -871,18 +871,54 @@ export async function removeAppPin() {
 }
 
 /**
+ * Removes cached Supabase Auth session tokens and cloud-sync user binding from
+ * localStorage so a forgotten-PIN wipe cannot silently restore cloud access.
+ */
+export function clearSupabaseAuthStorage() {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (
+        k &&
+        ((k.startsWith("sb-") &&
+          (k.endsWith("-auth-token") ||
+            k.endsWith("-auth-token-code-verifier"))) ||
+          k === "spend-cloud-sync-user-v1" ||
+          k === "spend-local-data-owner-v1")
+      ) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore when localStorage is inaccessible
+  }
+}
+
+/**
  * Resets a forgotten App PIN from the lock screen without knowing the PIN.
- * Never decrypts data: wipes locally encrypted sensitive records so an attacker
- * cannot bypass the lock screen to read encrypted financial data.
+ * Never decrypts data: wipes locally encrypted sensitive records, profile
+ * metadata, and cached Supabase auth tokens so an attacker cannot bypass the
+ * lock screen to read local data or re-sync cloud financial data.
  */
 export async function resetForgottenPin() {
-  for (const key of SENSITIVE_STORAGE_KEYS) {
+  for (const key of [
+    ...SENSITIVE_STORAGE_KEYS,
+    "spend-profile-name-v1",
+    "spend-profile-avatar-v1",
+    "spend-profile-updated-at-v1",
+  ]) {
     try {
       localStorage.removeItem(key);
     } catch {
       // ignore
     }
   }
+  clearSupabaseAuthStorage();
   localStorage.removeItem(PIN_STORAGE_KEY);
   localStorage.removeItem(PIN_SALT_KEY);
   localStorage.removeItem(PIN_ITERATIONS_KEY);

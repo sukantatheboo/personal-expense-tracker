@@ -477,3 +477,124 @@ test("All 22 SQL migrations have balanced dollar-quoting, clean transactions, an
   }
   assert.ok(checkedCount >= 20, `Expected at least 20 functions in 20261125000000, found ${checkedCount}`);
 });
+
+test("High-priority security fixes: Forgot PIN clears Supabase auth, checkpoints/outbox stay encrypted under PIN, and production CSP excludes unsafe-inline scripts", async () => {
+  const securityMod = await import("../src/security.js");
+  const {
+    ENCRYPTED_STORAGE_FORMAT,
+    lockAppManually,
+    resetForgottenPin,
+    setAppPin,
+    verifyAppPin,
+  } = securityMod;
+  const {
+    CLOUD_SYNC_OUTBOX_KEY,
+    LOCAL_CHECKPOINTS_KEY,
+    captureLocalBackupCheckpoint,
+    clearLocalCheckpointsMemoryCache,
+    flushCloudSyncStorageQueues,
+    hydrateLocalCheckpoints,
+    listBackupCheckpoints,
+    readCloudSyncOutbox,
+  } = cloudSyncMod;
+
+  globalThis.localStorage.clear();
+  globalThis.sessionStorage.clear();
+  clearLocalCheckpointsMemoryCache();
+
+  // 1. Enable PIN and verify checkpoints & outbox are encrypted (never plaintext) in localStorage
+  await setAppPin("2468");
+  const userId = "11111111-2222-4333-8444-555555555555";
+  const secretSnap = {
+    expenses: [
+      {
+        id: "exp_secret_1",
+        amount: 9876,
+        category: "Food",
+        date: "2026-12-27",
+        description: "SECRET_DINNER_TOKEN",
+        account: "cash",
+      },
+    ],
+    accountData: {
+      settings: { cards: [{ id: "cash", name: "Cash", initialBalance: 50000 }], balances: { cash: 50000 } },
+      transactions: [],
+    },
+  };
+
+  assert.ok(captureLocalBackupCheckpoint(userId, secretSnap, { type: "daily" }));
+  assert.equal(
+    persistCloudSyncOutbox({
+      userId,
+      snapshot: secretSnap,
+      expectedUpdatedAt: "2026-12-27T00:00:00.000Z",
+    }),
+    true,
+  );
+  await flushCloudSyncStorageQueues();
+
+  const rawCheckpointStored = globalThis.localStorage.getItem(LOCAL_CHECKPOINTS_KEY);
+  const rawOutboxStored = globalThis.localStorage.getItem(CLOUD_SYNC_OUTBOX_KEY);
+  assert.ok(rawCheckpointStored, "Encrypted checkpoint should be written");
+  assert.ok(rawOutboxStored, "Encrypted outbox should be written");
+  assert.equal(rawCheckpointStored.includes("SECRET_DINNER_TOKEN"), false);
+  assert.equal(rawOutboxStored.includes("SECRET_DINNER_TOKEN"), false);
+  assert.equal(rawOutboxStored.includes(userId), false);
+  assert.equal(JSON.parse(rawCheckpointStored).format, ENCRYPTED_STORAGE_FORMAT);
+  assert.equal(JSON.parse(rawOutboxStored).format, ENCRYPTED_STORAGE_FORMAT);
+
+  // 2. When locked, manual checkpoints & outbox writes/reads are blocked
+  lockAppManually();
+  assert.equal(captureLocalBackupCheckpoint(userId, secretSnap, { type: "manual" }), null);
+  assert.equal(readCloudSyncOutbox(userId), null);
+  assert.equal(persistCloudSyncOutbox({ userId, snapshot: secretSnap }), false);
+  assert.equal(
+    globalThis.localStorage.getItem(LOCAL_CHECKPOINTS_KEY),
+    rawCheckpointStored,
+    "Locked checkpoint write must not modify stored ciphertext",
+  );
+
+  // Unlock and verify checkpoints still hydrate cleanly
+  assert.equal(await verifyAppPin("2468"), true);
+  clearLocalCheckpointsMemoryCache();
+  await hydrateLocalCheckpoints();
+  const listed = await listBackupCheckpoints(userId);
+  assert.ok(listed.some((cp) => cp.expenseCount === 1));
+
+  // 3. Forgot PIN reset wipes Supabase auth tokens, cloud user binding, profile, and sensitive keys
+  globalThis.localStorage.setItem("sb-eipexdfsblfyegycbigd-auth-token", '{"access_token":"secret-jwt"}');
+  globalThis.localStorage.setItem("sb-eipexdfsblfyegycbigd-auth-token-code-verifier", "pkce-verifier");
+  globalThis.localStorage.setItem("spend-cloud-sync-user-v1", userId);
+  globalThis.localStorage.setItem("spend-local-data-owner-v1", userId);
+  globalThis.localStorage.setItem("spend-profile-name-v1", "Alice");
+  globalThis.localStorage.setItem("spend-profile-avatar-v1", "data:image/png;base64,abc");
+
+  await resetForgottenPin();
+  clearLocalCheckpointsMemoryCache();
+
+  assert.equal(globalThis.localStorage.getItem("sb-eipexdfsblfyegycbigd-auth-token"), null);
+  assert.equal(globalThis.localStorage.getItem("sb-eipexdfsblfyegycbigd-auth-token-code-verifier"), null);
+  assert.equal(globalThis.localStorage.getItem("spend-cloud-sync-user-v1"), null);
+  assert.equal(globalThis.localStorage.getItem("spend-local-data-owner-v1"), null);
+  assert.equal(globalThis.localStorage.getItem("spend-profile-name-v1"), null);
+  assert.equal(globalThis.localStorage.getItem("spend-profile-avatar-v1"), null);
+  assert.equal(globalThis.localStorage.getItem(LOCAL_CHECKPOINTS_KEY), null);
+  assert.equal(globalThis.localStorage.getItem(CLOUD_SYNC_OUTBOX_KEY), null);
+
+  // Verify App.jsx also clears in-memory Supabase auth state on Forgotten PIN reset
+  const appSrc = readRepoFile("src/App.jsx");
+  assert.match(appSrc, /clearSupabaseAuthStorage\(\);/);
+  assert.match(appSrc, /supabase\.auth\.signOut\(\{ scope: "local" \}\)/);
+
+  // 4. Verify vite.config.js injects hash-pinned production CSP without unsafe-inline in script-src
+  const viteSrc = readRepoFile("vite.config.js");
+  assert.match(viteSrc, /http-equiv": "Content-Security-Policy"/);
+  assert.match(viteSrc, /'sha256-\$\{hash\}'/);
+  assert.match(viteSrc, /object-src 'none'/);
+  assert.match(viteSrc, /base-uri 'self'/);
+  assert.doesNotMatch(viteSrc, /script-src[^;\n]*unsafe-inline/);
+  assert.doesNotMatch(viteSrc, /script-src[^;\n]*unsafe-eval/);
+
+  globalThis.localStorage.clear();
+  globalThis.sessionStorage.clear();
+});

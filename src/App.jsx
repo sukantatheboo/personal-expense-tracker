@@ -63,11 +63,14 @@ import {
   CLOUD_SYNC_USER_KEY,
   checkSupabaseSqlHealth,
   clearCloudSyncOutbox,
+  clearLocalCheckpointsMemoryCache,
   createBackupCheckpoint,
   ensureDailyBackupCheckpoint,
   flushCloudSyncKeepalive,
   hasPendingCloudOutbox,
   hasPotentialCloudSession,
+  hydrateCloudSyncOutbox,
+  hydrateLocalCheckpoints,
   listBackupCheckpoints,
   loadCloudData,
   persistCloudSyncOutbox,
@@ -75,9 +78,11 @@ import {
   readCloudSyncOutbox,
   restoreBackupCheckpoint,
   saveCloudData,
+  setLiveSupabaseSessionToken,
   subscribeToCloudChanges,
 } from "./cloud-sync.js";
 import {
+  clearSupabaseAuthStorage,
   encryptBackup,
   decryptBackup,
   getSessionKey,
@@ -2241,10 +2246,29 @@ export default function App() {
   ]);
 
   const handleResetForgottenPin = useCallback(() => {
+    clearLocalCheckpointsMemoryCache();
     clearSharedFinancialData({ clearUserSnapshots: true });
     clearCloudSyncOutbox();
+    clearSupabaseAuthStorage();
+    setLiveSupabaseSessionToken("");
+    authUserIdRef.current = null;
     localDataOwnerRef.current = null;
     clearLocalDataOwner();
+    cloudVersionRef.current = null;
+    cloudAccountSettingsRef.current = null;
+    lastSyncedSnapshotRef.current = null;
+    setSessionUser(null);
+    setPushUser(null);
+    setCloudSyncEnabled(false);
+    setCloudSyncReady(false);
+    setBackgroundPushEnabled(false);
+    setCloudRealtimeStatus("disconnected");
+    setCloudSyncActivity("idle");
+    setNormalizedAccountSync(false);
+    setBackupCheckpoints([]);
+    if (supabase) {
+      void supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    }
     resetDataForNewUser();
     isHydratedRef.current = true;
     setIsHydrated(true);
@@ -2271,6 +2295,8 @@ export default function App() {
         readStorageAsync(STORAGE_KEYS.accounts, null, sessionKey),
         readStorageAsync(STORAGE_KEYS.deletedRecords, null, sessionKey),
         readStorageAsync(LOCAL_USER_SNAPSHOTS_KEY, {}, sessionKey),
+        hydrateLocalCheckpoints(sessionKey),
+        hydrateCloudSyncOutbox(sessionKey),
       ]);
 
       if (
