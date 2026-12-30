@@ -152,6 +152,7 @@ export const QuickActionsRow = React.memo(function QuickActionsRow({
   highlightSend = false,
   activeDotIndex = 0,
   dotCount = 4,
+  dotKeys = null,
   showDots = true,
 }) {
   const resolvedActions = React.useMemo(
@@ -189,12 +190,12 @@ export const QuickActionsRow = React.memo(function QuickActionsRow({
 
   return (
     <section className="qa-section" aria-label="Quick actions">
-      {showDots && (
+      {showDots && dotCount > 0 && (
         <div className="qa-dots" aria-hidden="true">
           {Array.from({ length: dotCount }).map((_, idx) => (
             <span
-              key={idx}
-              className={`qa-dot ${idx === activeDotIndex ? "is-active" : ""}`}
+              key={dotKeys?.[idx] ?? `dot-${idx}`}
+              className={`qa-dot ${idx === Math.max(0, Math.min(activeDotIndex, dotCount - 1)) ? "is-active" : ""}`}
             />
           ))}
         </div>
@@ -299,8 +300,9 @@ export function formatCardNumber(
   }
 
   // Bank card:
-  // If showFull is requested (e.g. inside form inputs during entry), display typed digits in readable 4-digit groups
-  if (showFull) {
+  // Only show full digits when full PAN digits (>= 13) are actually present (e.g. during add-card preview).
+  // Saved bank cards keep only masked bullets + last4, so never strip the bullets when toggled.
+  if (showFull && digits.length >= 13) {
     const parts = [];
     for (let i = 0; i < digits.length && i < 16; i += 4) {
       parts.push(digits.slice(i, i + 4));
@@ -348,6 +350,7 @@ export function WalletCard({
   showBalance = true,
   interactive = true,
   showFullDetails = false,
+  profileName = "",
   className = "",
   style = {},
 }) {
@@ -424,12 +427,17 @@ export function WalletCard({
                     ? "Visa Credit · BDT"
                     : "Debit Card · BDT");
 
+  const rawHolder = String(card.holderName || "").trim();
+  const isPlaceholderHolder =
+    !rawHolder || /^cardholder$/i.test(rawHolder);
+  const resolvedProfileHolder = String(profileName || "").trim();
   const resolvedHolderName = isCash
-    ? !card.holderName ||
-      /^(cash\s*wallet|cash)$/i.test(String(card.holderName).trim())
+    ? !rawHolder || /^(cash\s*wallet|cash)$/i.test(rawHolder)
       ? "Cash wallet"
-      : card.holderName
-    : card.holderName || card.name || "Cardholder";
+      : rawHolder
+    : !isPlaceholderHolder
+      ? rawHolder
+      : resolvedProfileHolder || card.name || "Cardholder";
 
   const formattedBalanceStr = isCash
     ? formatCashMoney(balance || 0, cashMeta.code)
@@ -900,6 +908,7 @@ export function StackedCardDeck({
   onAddCardClick,
   onOpenCardDetails,
   onDragOffsetChange,
+  profileName = "",
   showDots = false,
 }) {
   const [activeIndex, setActiveIndex] = useState(() => {
@@ -1447,6 +1456,7 @@ export function StackedCardDeck({
                 balance={balances[card.id] || 0}
                 isActive={isFront}
                 interactive={false}
+                profileName={profileName}
                 onOpenDetails={isFront ? onOpenCardDetails : undefined}
               />
             </div>

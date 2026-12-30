@@ -1,7 +1,9 @@
 import {
   addDaysToDateString,
+  formatAmountWithCurrency,
   formatDate,
   fromPoisha,
+  getAccountCurrency,
   isCashCard,
   isMfsCard,
   isSavingsCard,
@@ -72,9 +74,8 @@ async function getNativeHaptics() {
   return import("@capacitor/haptics");
 }
 
-function formatTaka(amount) {
-  const num = Number(amount) || 0;
-  return `৳${num.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+function formatNotificationMoney(amount, currency = "BDT") {
+  return formatAmountWithCurrency(amount, currency);
 }
 
 export function getWeeklySpendSummary(expenses = [], now = new Date()) {
@@ -581,7 +582,9 @@ export async function sendNativeBuiltinNotification({
 export async function syncNativeScheduledNotifications({
   recurringSchedules = [],
   expenses = [],
+  cards = [],
   reminderTime = "09:00",
+  currency = "BDT",
 } = {}) {
   if (!isBuiltinNotificationsEnabled()) {
     await cancelAllScheduledBuiltinNotifications();
@@ -673,7 +676,7 @@ export async function syncNativeScheduledNotifications({
     const isThisWeekSunday = w === 0 && sundayOffset <= 7;
     const body =
       isThisWeekSunday && weeklyStats.count > 0
-        ? `You've tracked ${formatTaka(weeklyStats.total)} across ${weeklyStats.count} ${weeklyStats.count === 1 ? "expense" : "expenses"} this week. Open Spend to review your weekly pace.`
+        ? `You've tracked ${formatNotificationMoney(weeklyStats.total, currency)} across ${weeklyStats.count} ${weeklyStats.count === 1 ? "expense" : "expenses"} this week. Open Spend to review your weekly pace.`
         : "Your weekly spending recap is ready. Open Spend to review this week's activity and budget pace.";
 
     const id = allocateUniqueScheduledId(21001 + w, 21001, 21999);
@@ -735,9 +738,12 @@ export async function syncNativeScheduledNotifications({
       generatedToday && isTodayReminderInFuture ? todayStr : schedule.nextDate;
     let guard = 0;
     let scheduledOccurrences = 0;
+    const scheduleCurrency = schedule.account
+      ? getAccountCurrency(schedule.account, cards)
+      : currency;
     const amtText =
       Number.isFinite(Number(schedule.amount)) && Number(schedule.amount) > 0
-        ? ` (${formatTaka(schedule.amount)})`
+        ? ` (${formatNotificationMoney(schedule.amount, scheduleCurrency)})`
         : "";
 
     while (scheduledOccurrences < 2 && guard < 240) {
@@ -938,6 +944,7 @@ export async function checkAndNotifyNewMonth(currentMonthStr) {
 export async function checkAndNotifyUpcomingBills(
   recurringSchedules = [],
   reminderTime = "09:00",
+  options = {},
 ) {
   const now = new Date();
   const currentTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -977,10 +984,17 @@ export async function checkAndNotifyUpcomingBills(
     dueTomorrow.length === 1
       ? "Upcoming bill tomorrow"
       : `${dueTomorrow.length} upcoming bills tomorrow`;
+  const billsCards = Array.isArray(options?.cards) ? options.cards : [];
+  const defaultCurrency = options?.currency || "BDT";
+  const formatBillAmt = (s) =>
+    formatNotificationMoney(
+      s.amount,
+      s.account ? getAccountCurrency(s.account, billsCards) : defaultCurrency,
+    );
   const body =
     dueTomorrow.length === 1
-      ? `${dueTomorrow[0].description} (${formatTaka(dueTomorrow[0].amount)}) is due tomorrow.`
-      : `Due tomorrow: ${dueTomorrow.map((s) => `${s.description} (${formatTaka(s.amount)})`).join(", ")}.`;
+      ? `${dueTomorrow[0].description} (${formatBillAmt(dueTomorrow[0])}) is due tomorrow.`
+      : `Due tomorrow: ${dueTomorrow.map((s) => `${s.description} (${formatBillAmt(s)})`).join(", ")}.`;
 
   await sendNativeBuiltinNotification({
     title,
@@ -994,6 +1008,7 @@ export async function checkAndNotifyUpcomingBills(
 export async function checkAndNotifyWeeklySummary(
   expenses = [],
   reminderTime = "09:00",
+  options = {},
 ) {
   const now = new Date();
   if (now.getDay() !== 0) return; // Sundays only
@@ -1019,7 +1034,7 @@ export async function checkAndNotifyWeeklySummary(
 
   await sendNativeBuiltinNotification({
     title: "Weekly spending summary",
-    body: `You've tracked ${formatTaka(summary.total)} across ${summary.count} ${summary.count === 1 ? "expense" : "expenses"} over the last 7 days.`,
+    body: `You've tracked ${formatNotificationMoney(summary.total, options?.currency || "BDT")} across ${summary.count} ${summary.count === 1 ? "expense" : "expenses"} over the last 7 days.`,
     tag: `spend-weekly-${todayStr}`,
     tab: "activity",
     tone: "reminder",
@@ -1103,7 +1118,15 @@ export function buildTransactionNotification(transaction, cards = []) {
   if (!transaction) return null;
   const type =
     transaction.type === "adjust" ? "adjustment" : transaction.type || "";
-  const amt = formatTaka(transaction.amount);
+  const txFromId =
+    type === "transfer"
+      ? transaction.fromAccount || transaction.acct
+      : transaction.account || transaction.acct;
+  const txCurrency =
+    transaction.fromCurrency ||
+    transaction.currency ||
+    getAccountCurrency(txFromId, cards);
+  const amt = formatNotificationMoney(transaction.amount, txCurrency);
   const note = String(transaction.description || transaction.note || "").trim();
   const dateStr = transaction.date ? formatDate(transaction.date) : "";
   const tag = `spend-activity-tx-${transaction.id || Date.now()}`;
@@ -1117,9 +1140,19 @@ export function buildTransactionNotification(transaction, cards = []) {
       transaction.toAccount || transaction.to,
       cards,
     );
+    const toCurrency =
+      transaction.toCurrency ||
+      getAccountCurrency(transaction.toAccount || transaction.to, cards);
+    const hasCrossFx =
+      toCurrency !== txCurrency &&
+      Number.isFinite(Number(transaction.toAmount)) &&
+      Number(transaction.toAmount) > 0;
+    const transferAmtLabel = hasCrossFx
+      ? `${amt} → ${formatNotificationMoney(transaction.toAmount, toCurrency)}`
+      : amt;
     const parts = [note, `${fromName} → ${toName}`, dateStr].filter(Boolean);
     return {
-      title: `Transfer · ${amt}`,
+      title: `Transfer · ${transferAmtLabel}`,
       body: parts.join(" · "),
       tag,
       tab: "activity",
@@ -1179,7 +1212,12 @@ export function buildExpenseNotification(expense, cards = []) {
   const hasAmt =
     rawAmt !== null && rawAmt !== undefined && Number.isFinite(Number(rawAmt));
   const paidFrom = resolveAccountLabel(expense.account || expense.acct, cards);
-  const title = hasAmt ? `Expense · ${formatTaka(rawAmt)}` : "Expense added";
+  const expenseCurrency =
+    expense.currency ||
+    getAccountCurrency(expense.account || expense.acct, cards);
+  const title = hasAmt
+    ? `Expense · ${formatNotificationMoney(rawAmt, expenseCurrency)}`
+    : "Expense added";
   const body = `${name} · ${category} · Paid from ${paidFrom}`;
   return {
     title,

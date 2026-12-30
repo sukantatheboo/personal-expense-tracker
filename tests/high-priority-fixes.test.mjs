@@ -171,3 +171,85 @@ test("HP5: vite.config.js includes preview middleware rewriting subpath base for
   assert.match(viteConfig, /configurePreviewServer\(server\)/);
   assert.match(viteConfig, /const buildBase = "\/personal-expense-tracker";/);
 });
+
+test("HP6: Dark-mode sheet surfaces are solid opaque and unified with elevated scrim", () => {
+  const cssManifest = readRepoFile("src/MobilePrototype.css");
+  assert.match(cssManifest, /@import "\.\/styles\/base-theme\.css";/);
+  assert.match(cssManifest, /@import "\.\/styles\/dock-and-sheets\.css";/);
+  assert.match(cssManifest, /@import "\.\/styles\/screens-and-cards\.css";/);
+  assert.match(cssManifest, /@import "\.\/styles\/plans-and-overrides\.css";/);
+
+  const dockAndSheetsCss = readRepoFile("src/styles/dock-and-sheets.css");
+  assert.match(dockAndSheetsCss, /rgba\(0,\s*0,\s*0,\s*0\.78\)/);
+  assert.match(dockAndSheetsCss, /\.sheet-surface\s*\{[\s\S]*background-color:\s*var\(--sheet-surface/);
+
+  const plansAndOverridesCss = readRepoFile("src/styles/plans-and-overrides.css");
+  assert.match(plansAndOverridesCss, /--sheet-surface:\s*#12131a;/);
+  assert.doesNotMatch(plansAndOverridesCss, /--sheet-surface:\s*#16171c;/);
+});
+
+test("HP7: Unified currency formatter drives notifications and multi-currency displays without hardcoded taka", async () => {
+  const { formatMoney } = dataMod;
+  const notifMod = await import("../src/notifications.js");
+  const pushSrc = readRepoFile("src/push.js");
+  const appSrc = readRepoFile("src/App.jsx");
+
+  assert.equal(formatMoney(1250, "BDT", { minimumFractionDigits: 2 }), "৳1,250.00");
+  assert.equal(formatMoney(1250, "USD", { minimumFractionDigits: 2 }), "$1,250.00");
+  assert.equal(formatMoney(5000, "JPY", { minimumFractionDigits: 2 }), "¥5,000");
+
+  const cards = [
+    { id: "bkash", name: "bKash", type: "mfs", currency: "BDT" },
+    { id: "cash_usd", name: "Cash USD", type: "cash", currency: "USD" },
+  ];
+  const expNotif = notifMod.buildExpenseNotification(
+    { id: "e_usd", description: "Coffee", category: "Food", amount: 5.5, account: "cash_usd" },
+    cards,
+  );
+  assert.equal(expNotif.title, "Expense · $5.5");
+
+  const fxNotif = notifMod.buildTransactionNotification(
+    {
+      id: "t_fx",
+      type: "transfer",
+      fromAccount: "bkash",
+      toAccount: "cash_usd",
+      amount: 1200,
+      toAmount: 10,
+      fromCurrency: "BDT",
+      toCurrency: "USD",
+      date: "2026-12-30",
+    },
+    cards,
+  );
+  assert.equal(fxNotif.title, "Transfer · ৳1,200 → $10");
+
+  assert.match(pushSrc, /formatAmountWithCurrency\(weeklyStats\.total, currency\)/);
+  assert.doesNotMatch(appSrc, /৳\$\{monthlyTotal/);
+});
+
+test("Card Options UI polish: stable selection on Set as Primary, gated Details toggle, local copy, profile cardholder sync & exact pagination dots", () => {
+  const proto = readRepoFile("src/MobilePrototype.jsx");
+  const deck = readRepoFile("src/AccountsCardDeck.jsx");
+
+  // 1. CardOptionsSheet only syncs selectedId when initialCardId actually changes (not on cards array updates)
+  assert.match(proto, /lastInitialCardIdRef\.current/);
+  assert.match(proto, /if \(initialCardId && initialCardId !== lastInitialCardIdRef\.current\)/);
+
+  // 2. Details toggle gated to cards with actually revealable digits & formatCardNumber keeps masked bullets for bank cards
+  assert.match(proto, /const canRevealDetails = Boolean\(/);
+  assert.match(proto, /\{canRevealDetails && \(/);
+  assert.match(deck, /if \(showFull && digits\.length >= 13\)/);
+
+  // 3. Local mode card success copy avoids claiming email notifications
+  assert.match(proto, /Saved privately on this device\. Sign in anytime to sync across devices\./);
+
+  // 4. Placeholder cardholder syncs with live profileName
+  assert.match(deck, /const isPlaceholderHolder =/);
+  assert.match(deck, /resolvedProfileHolder \|\| card\.name \|\| "Cardholder"/);
+
+  // 5. QuickActionsRow pagination dots keyed by card IDs and hidden when 0 cards exist
+  assert.match(proto, /dotCount=\{cards\.length\}/);
+  assert.match(proto, /dotKeys=\{cards\.map\(\(c\) => c\.id\)\}/);
+  assert.match(deck, /key=\{dotKeys\?\.\[idx\] \?\? `dot-\$\{idx\}`\}/);
+});

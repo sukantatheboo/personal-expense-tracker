@@ -1,0 +1,4415 @@
+
+/* --- Precision Native Keyframe Definitions (Pure Vertical Motion, Zero Screen Overshoot) --- */
+
+/* Card Swapping DOWN into focus (from -42px down to 0px) */
+@keyframes card-slide-down-into-focus {
+  0% {
+    transform: translate3d(0, -42px, 0) scale(0.94);
+    filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.22)) brightness(0.96);
+    z-index: 30;
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.4)) brightness(1);
+    z-index: 30;
+    opacity: 1;
+  }
+}
+
+/* Card Swapping UP into stack (from 0px up to -78px) */
+@keyframes card-slide-up-into-stack {
+  0% {
+    transform: translate3d(0, var(--drag-release-y, 0px), 0) scale(1);
+    filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.4));
+    z-index: 25;
+    opacity: 1;
+  }
+  40% {
+    z-index: 8;
+  }
+  100% {
+    transform: translate3d(0, -78px, 0) scale(0.88);
+    filter: drop-shadow(0 7px 16px rgba(0, 0, 0, 0.18)) brightness(0.9);
+    z-index: 8;
+    opacity: 0.9;
+  }
+}
+
+/* Card Swapping UP to middle slot (from 0px up to -42px) */
+@keyframes card-slide-up-to-middle {
+  0% {
+    transform: translate3d(0, var(--drag-release-y, 0px), 0) scale(1);
+    filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.4));
+    z-index: 25;
+    opacity: 1;
+  }
+  40% {
+    z-index: 18;
+  }
+  100% {
+    transform: translate3d(0, -42px, 0) scale(0.94);
+    filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.22)) brightness(0.96);
+    z-index: 18;
+    opacity: 0.96;
+  }
+}
+
+/* Card Swapping DOWN from back slot (-78px down to 0px) */
+@keyframes card-slide-down-from-back {
+  0% {
+    transform: translate3d(0, -78px, 0) scale(0.88);
+    filter: drop-shadow(0 7px 16px rgba(0, 0, 0, 0.18)) brightness(0.9);
+    z-index: 30;
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.4)) brightness(1);
+    z-index: 30;
+    opacity: 1;
+  }
+}
+
+/* Stack step forward (-78px to -42px) */
+@keyframes card-step-forward-in-stack {
+  0% {
+    transform: translate3d(0, -78px, 0) scale(0.88);
+    filter: drop-shadow(0 7px 16px rgba(0, 0, 0, 0.18)) brightness(0.9);
+    z-index: 14;
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(0, -42px, 0) scale(0.94);
+    filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.22)) brightness(0.96);
+    z-index: 18;
+    opacity: 0.96;
+  }
+}
+
+/* Stack step back (-42px to -78px) */
+@keyframes card-step-back-in-stack {
+  0% {
+    transform: translate3d(0, -42px, 0) scale(0.94);
+    filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.22)) brightness(0.96);
+    z-index: 18;
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(0, -78px, 0) scale(0.88);
+    filter: drop-shadow(0 7px 16px rgba(0, 0, 0, 0.18)) brightness(0.9);
+    z-index: 10;
+    opacity: 0.9;
+  }
+}
+
+/* ───────────── Clean, Compact Physical Card Design (Matching Video) ───────────── */
+.mobile-prototype .wallet-card {
+  position: relative;
+  width: 100%;
+  max-width: 326px;
+  aspect-ratio: 1.586;
+  border-radius: 20px;
+  overflow: hidden;
+  color: #ffffff;
+  background: var(
+    --card-gradient,
+    linear-gradient(135deg, #0f172a 0%, #1e293b 100%)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Protect all card SVGs (logos, EMV chip, network marks) from global 22x22 stroke override */
+.mobile-prototype .wallet-card svg,
+.mobile-prototype .mini-card-preview svg {
+  width: auto;
+  height: auto;
+  stroke: none;
+}
+.mobile-prototype .wallet-card:focus-visible {
+  outline: 3px solid var(--g);
+  outline-offset: 3px;
+}
+.mobile-prototype .wallet-card-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 20px 15px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.mobile-prototype .wallet-card-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.06) 35%,
+    rgba(255, 255, 255, 0) 65%
+  );
+  z-index: 1;
+}
+.mobile-prototype .wallet-card-pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(
+      circle at 85% 15%,
+      rgba(255, 255, 255, 0.12) 0%,
+      transparent 45%
+    ),
+    radial-gradient(
+      circle at 15% 85%,
+      rgba(255, 255, 255, 0.06) 0%,
+      transparent 40%
+    );
+  z-index: 1;
+}
+.mobile-prototype .wallet-card-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  display: block;
+}
+.mobile-prototype .wallet-card.is-savings {
+  border-color: rgba(167, 243, 208, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+}
+.mobile-prototype .wallet-card.is-savings .wallet-card-sheen {
+  background: linear-gradient(
+    130deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(167, 243, 208, 0.06) 38%,
+    rgba(2, 44, 34, 0) 68%
+  );
+}
+.mobile-prototype .wallet-card.is-savings .wallet-card-pattern {
+  background-image:
+    radial-gradient(
+      circle at 14% 18%,
+      rgba(110, 231, 183, 0.16) 0%,
+      transparent 52%
+    ),
+    radial-gradient(
+      circle at 82% 28%,
+      rgba(2, 44, 34, 0.24) 0%,
+      transparent 48%
+    );
+}
+.mobile-prototype .wallet-card.is-gold {
+  color: #2b1e08;
+  border-color: rgba(43, 30, 8, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 225, 0.42),
+    inset 0 -1px 0 rgba(43, 30, 8, 0.14);
+}
+.mobile-prototype .wallet-card.is-gold .wallet-card-sheen,
+.mobile-prototype .wallet-card.is-gold .wallet-card-pattern {
+  background: none;
+  background-image: none;
+}
+.mobile-prototype .wallet-card.is-virtual-visa {
+  color: #0a3b34;
+  border-color: rgba(11, 107, 97, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(11, 107, 97, 0.08);
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-sheen,
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-pattern {
+  background: none;
+  background-image: none;
+}
+.mobile-prototype .wallet-card.is-virtual-mc {
+  border-color: rgba(165, 180, 252, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(224, 231, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+}
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-sheen,
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-pattern {
+  background: none;
+  background-image: none;
+}
+.mobile-prototype .wallet-card.is-custom {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+.mobile-prototype .wallet-card.is-custom .wallet-card-sheen,
+.mobile-prototype .wallet-card.is-custom .wallet-card-pattern {
+  background: none;
+  background-image: none;
+}
+.mobile-prototype .wallet-card.is-cash {
+  --u: calc(100cqw / 820);
+  --cash-bg: #23403c;
+  --cash-accent: #f2f7f6;
+  --cash-muted: #a9c2bd;
+  --cash-font: "Space Grotesk", "Hind Siliguri", "Noto Sans", sans-serif;
+  --cash-mark-font: "Hind Siliguri", sans-serif;
+  container-type: inline-size;
+  background: var(--cash-bg);
+  color: #ffffff;
+  font-family: var(--cash-font);
+  font-variant-numeric: lining-nums;
+  border: none;
+  border-radius: 5cqw;
+  box-shadow: 0 3cqw 6cqw -2cqw rgb(0 0 0 / 0.3);
+  padding: 0;
+  transition: background-color 220ms ease;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-tk {
+  position: absolute;
+  right: -7.5cqw;
+  bottom: -21cqw;
+  font-family: var(--cash-mark-font);
+  font-size: 80cqw;
+  line-height: 1;
+  font-weight: 700;
+  font-style: normal;
+  color: var(--cash-accent);
+  opacity: 0.14;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-tk-o {
+  right: -3.75cqw;
+  bottom: -17.5cqw;
+  color: transparent;
+  -webkit-text-stroke: max(1px, 0.25cqw) var(--cash-accent);
+  opacity: 0.4;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-in {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 6cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-top b {
+  display: block;
+  font-size: max(15px, 3.75cqw);
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.15;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-sub {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 0.75cqw;
+  font-size: max(11px, 2.125cqw);
+  font-weight: 500;
+  color: var(--cash-muted);
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-st {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 1.25cqw;
+  padding-top: 0.5cqw;
+  color: var(--cash-accent);
+  font-size: max(11px, 2.125cqw);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-st::before {
+  content: "";
+  width: max(6px, 1.5cqw);
+  height: max(6px, 1.5cqw);
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-st.is-overdrawn {
+  color: #f6a9a9;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-lbl {
+  display: block;
+  margin: 0;
+  font-size: max(11px, 2.125cqw);
+  font-weight: 500;
+  color: var(--cash-muted);
+  line-height: 1.15;
+  text-transform: none;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-bal {
+  margin: 1cqw 0 0;
+  font-size: max(28px, 8.5cqw);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.0125em;
+  color: var(--cash-accent);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-bal.is-overdrawn {
+  color: #f6a9a9;
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-bal.is-compact-cash {
+  font-size: max(22px, 6.8cqw);
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-bal.is-ultra-compact-cash {
+  font-size: max(18px, 5.5cqw);
+}
+.mobile-prototype .wallet-card.is-cash .cash-card-bal em {
+  font-family: var(--cash-mark-font);
+  font-weight: 700;
+  font-style: normal;
+}
+.mobile-prototype .wallet-card-header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+}
+.mobile-prototype .wallet-card-holder-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.mobile-prototype .wallet-card-holder-name {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.035em;
+  color: #ffffff;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 190px;
+  line-height: 1.18;
+}
+.mobile-prototype .wallet-card.is-gold .wallet-card-holder-name {
+  color: #2b1e08;
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-holder-name {
+  color: #0a3b34;
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-holder-name {
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .wallet-card.is-savings .wallet-card-holder-name {
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: 0.04em;
+}
+.mobile-prototype .wallet-card.is-cash .wallet-card-holder-name {
+  font-size: 16.5px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  line-height: 1.18;
+}
+.mobile-prototype .wallet-card-type-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 8.5px;
+  font-weight: 750;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.76);
+  line-height: 1.1;
+}
+.mobile-prototype .wallet-card.is-savings .wallet-card-type-tag {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.8);
+}
+.mobile-prototype .wallet-card.is-gold .wallet-card-type-tag {
+  color: rgba(43, 30, 8, 0.78);
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-type-tag {
+  color: rgba(10, 59, 52, 0.72);
+}
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-type-tag {
+  color: rgba(199, 210, 254, 0.72);
+}
+.mobile-prototype .wallet-card.is-custom .wallet-card-type-tag {
+  color: rgba(255, 255, 255, 0.56);
+}
+.mobile-prototype .wallet-card.is-cash .wallet-card-type-tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: rgba(255, 255, 255, 0.62);
+  text-transform: none;
+}
+.mobile-prototype .wallet-card-cash-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1;
+  padding-top: 3px;
+}
+.mobile-prototype .wallet-card-cash-status.is-overdrawn {
+  color: #f39a92;
+}
+.mobile-prototype .wallet-card-cash-status-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.mobile-prototype .wallet-card-subtitle-text {
+  display: inline-block;
+}
+.mobile-prototype .wallet-card-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.mobile-prototype .card-vault-minimal-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.9;
+}
+.mobile-prototype .wallet-card-brand-logo {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 24px;
+  max-height: 24px;
+}
+.mobile-prototype .card-brand-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: auto;
+  max-height: 24px;
+}
+.mobile-prototype .card-brand-img {
+  height: 22px;
+  max-height: 22px;
+  width: auto;
+  max-width: 112px;
+  object-fit: contain;
+  display: block;
+}
+.mobile-prototype .wallet-card-mid {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 22px;
+  margin: 2px 0 0;
+}
+.mobile-prototype .wallet-card.is-mfs .wallet-card-mid {
+  min-height: 8px;
+  margin: 0;
+}
+.mobile-prototype .wallet-card.is-virtual .wallet-card-mid {
+  min-height: 24px;
+  margin: 2px 0 0;
+}
+.mobile-prototype .wallet-card-chip-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mobile-prototype .wallet-card-virtual-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mobile-prototype .wallet-card-virtual-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1;
+  box-sizing: border-box;
+}
+.mobile-prototype .wallet-card-virtual-pill.is-aero {
+  color: #0a3b34;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(11, 107, 97, 0.24);
+}
+.mobile-prototype .wallet-card-virtual-pill.is-stealth {
+  color: #e0e7ff;
+  background: rgba(165, 180, 252, 0.08);
+  border: 1px solid rgba(165, 180, 252, 0.28);
+}
+.mobile-prototype .wallet-card-digital-chip {
+  width: 26px;
+  height: 19px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.mobile-prototype .wallet-card-digital-chip.is-aero {
+  background: rgba(45, 212, 191, 0.12);
+  border: 1px solid rgba(94, 234, 212, 0.34);
+}
+.mobile-prototype .wallet-card-digital-chip.is-stealth {
+  background: rgba(129, 140, 248, 0.14);
+  border: 1px solid rgba(165, 180, 252, 0.32);
+}
+.mobile-prototype .wallet-card-virtual-meta {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1;
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-virtual-meta {
+  color: #0a3b34;
+}
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-virtual-meta {
+  color: rgba(224, 231, 255, 0.84);
+}
+.mobile-prototype .wallet-card-contactless {
+  display: block;
+  height: 15px;
+  width: auto;
+  max-height: 15px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+  opacity: 0.84;
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-contactless,
+.mobile-prototype .wallet-card.is-gold .wallet-card-contactless {
+  filter: none;
+}
+/* Minimalist Savings Vault Middle Architecture (Borderless — No White HR) */
+.mobile-prototype .wallet-card-savings-mid {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  margin: auto 0 7px;
+  border: 0;
+  padding: 0;
+}
+.mobile-prototype .wallet-card-savings-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mobile-prototype .wallet-card-savings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6.5px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1;
+}
+.mobile-prototype .wallet-card-savings-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6ee7b7;
+  box-shadow: 0 0 6px rgba(110, 231, 183, 0.65);
+  flex-shrink: 0;
+}
+.mobile-prototype .wallet-card.is-frozen .wallet-card-savings-dot {
+  background: #f4a29e;
+  box-shadow: none;
+}
+.mobile-prototype .wallet-card-savings-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: ui-monospace, "SF Mono", "Menlo", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1;
+}
+.mobile-prototype .wallet-card-savings-dots {
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.76);
+  line-height: 1;
+}
+.mobile-prototype .wallet-card-number {
+  position: relative;
+  z-index: 2;
+  font-family: ui-monospace, "SF Mono", "Menlo", monospace;
+  font-size: clamp(13.5px, 4vw, 15px);
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  line-height: 1.2;
+  margin: 2px 0 1px;
+}
+.mobile-prototype .wallet-card.is-custom .wallet-card-number {
+  color: rgba(255, 255, 255, 0.45);
+  text-shadow: none;
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-number {
+  color: rgba(10, 59, 52, 0.72);
+  text-shadow: none;
+}
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-number {
+  color: rgba(199, 210, 254, 0.62);
+  text-shadow: none;
+}
+.mobile-prototype .wallet-card.is-gold .wallet-card-number {
+  color: rgba(43, 30, 8, 0.72);
+  text-shadow: none;
+}
+.mobile-prototype .wallet-card.is-mfs .wallet-card-number {
+  font-size: clamp(14px, 4.1vw, 15.5px);
+  letter-spacing: 0.1em;
+  margin: 0 0 2px;
+}
+.mobile-prototype .wallet-card-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mobile-prototype .wallet-card-footer-left {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+}
+.mobile-prototype .wallet-card-balance-block,
+.mobile-prototype .wallet-card-expiry-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+.mobile-prototype .wallet-card-meta-lbl {
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  color: rgba(255, 255, 255, 0.64);
+  line-height: 1;
+}
+.mobile-prototype .wallet-card.is-gold .wallet-card-meta-lbl {
+  color: rgba(43, 30, 8, 0.72);
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-meta-lbl {
+  color: rgba(10, 59, 52, 0.68);
+}
+.mobile-prototype .wallet-card.is-virtual-mc .wallet-card-meta-lbl {
+  color: rgba(199, 210, 254, 0.68);
+}
+.mobile-prototype .wallet-card.is-custom .wallet-card-meta-lbl {
+  color: rgba(255, 255, 255, 0.56);
+}
+.mobile-prototype .wallet-card.is-cash .wallet-card-balance-block {
+  gap: 5px;
+}
+.mobile-prototype .wallet-card.is-cash .wallet-card-meta-lbl {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  color: rgba(255, 255, 255, 0.62);
+  text-transform: none;
+  line-height: 1.15;
+}
+.mobile-prototype .wallet-card-balance-val {
+  font-size: 15.5px;
+  font-weight: 850;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+.mobile-prototype .wallet-card.is-gold .wallet-card-balance-val,
+.mobile-prototype .wallet-card.is-gold .wallet-card-meta-val {
+  color: #2b1e08;
+}
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-balance-val,
+.mobile-prototype .wallet-card.is-virtual-visa .wallet-card-meta-val {
+  color: #0a3b34;
+}
+.mobile-prototype .wallet-card.is-savings .wallet-card-balance-val {
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: -0.025em;
+}
+.mobile-prototype .wallet-card.is-cash .wallet-card-balance-val {
+  font-size: clamp(28px, 8.8vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+.mobile-prototype
+  .wallet-card.is-cash
+  .wallet-card-balance-val.is-compact-cash {
+  font-size: clamp(23px, 7.2vw, 27px);
+  letter-spacing: -0.035em;
+}
+.mobile-prototype
+  .wallet-card.is-cash
+  .wallet-card-balance-val.is-ultra-compact-cash {
+  font-size: clamp(19px, 6vw, 22px);
+  letter-spacing: -0.04em;
+}
+.mobile-prototype .wallet-card-meta-val {
+  font-size: 12px;
+  font-weight: 750;
+  color: rgba(255, 255, 255, 0.92);
+  letter-spacing: 0.05em;
+  line-height: 1.18;
+}
+.mobile-prototype .wallet-card-network {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 22px;
+}
+.mobile-prototype .card-network-badge {
+  height: 20px;
+  max-height: 22px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  opacity: 0.94;
+}
+
+/* Header + Add Card Pill */
+.mobile-prototype .prototype-header-add-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.08);
+  border: 1.5px solid rgba(37, 99, 235, 0.25);
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.mobile-prototype .prototype-header-add-pill:active {
+  transform: scale(0.94);
+  background: rgba(37, 99, 235, 0.16);
+}
+.mobile-prototype .prototype-header-add-pill .pill-plus {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+[data-theme="dark"] .mobile-prototype .prototype-header-add-pill {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.35);
+  color: #60a5fa;
+}
+
+/* Deck Indicator Dots */
+.mobile-prototype .cards-deck-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 2px;
+}
+.mobile-prototype .cards-deck-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  transition:
+    width 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms ease,
+    border-radius 240ms ease;
+}
+.mobile-prototype .cards-deck-dot.is-active {
+  width: 18px;
+  border-radius: 999px;
+  background: #2563eb;
+}
+[data-theme="dark"] .mobile-prototype .cards-deck-dot.is-active {
+  background: #60a5fa;
+}
+
+/* ==========================================================================
+   QUICK ACTIONS — THEME TOKENS (Light & Dark)
+   ========================================================================== */
+:root,
+.mobile-prototype {
+  --qa-space-x: var(--space-5, 20px);
+  --qa-gap-col: var(--space-2, 8px);
+  --qa-gap-stack: 10px;
+  --qa-circle-size: 56px;
+
+  /* Light Mode Tokens */
+  --qa-surface: var(--bg, #ffffff);
+  --qa-ink: var(--ink, #1b1b1b);
+  --qa-brand-color: var(--brand, var(--accent, #1b1b1b));
+
+  /* Neutral fallback #F1F2F5; mixes 10% brand tint when --brand is set */
+  --qa-circle-bg: #f1f2f5;
+  --qa-circle-bg: color-mix(in srgb, var(--qa-brand-color) 10%, #f1f2f5);
+  --qa-circle-bg-active: #e4e6eb;
+  --qa-circle-bg-active: color-mix(in srgb, var(--qa-brand-color) 18%, #e4e6eb);
+  --qa-icon-color: var(--qa-brand-color, #1b1b1b);
+
+  /* Optional Primary ("Send") Highlight Tokens */
+  --qa-primary-bg: var(--qa-brand-color, #1b1b1b);
+  --qa-primary-bg-active: color-mix(in srgb, var(--qa-primary-bg) 85%, #000000);
+  --qa-primary-fg: #ffffff;
+
+  /* Page Indicator Dots (18x6 active pill + 6x6 inactive dots) */
+  --qa-dot-active-bg: var(--brand, var(--accent, #2563eb));
+  --qa-dot-inactive-bg: color-mix(in srgb, var(--qa-ink) 18%, transparent);
+
+  /* Keyboard / Switch Focus Ring */
+  --qa-focus-ring: var(--brand, var(--accent, #2563eb));
+}
+
+.mobile-prototype.dark,
+[data-theme="dark"],
+:root[data-theme="dark"],
+.mobile-prototype[data-theme="dark"] {
+  --qa-surface: #191c1f;
+  --qa-ink: #ffffff;
+  --qa-circle-bg: #2a2d31;
+  --qa-circle-bg-active: #35393e;
+  --qa-icon-color: #ffffff;
+
+  --qa-primary-bg: var(--brand, var(--accent, #3b82f6));
+  --qa-primary-bg-active: color-mix(in srgb, var(--qa-primary-bg) 84%, #000000);
+  --qa-primary-fg: #ffffff;
+
+  --qa-dot-active-bg: #ffffff;
+  --qa-dot-inactive-bg: rgba(255, 255, 255, 0.24);
+  --qa-focus-ring: #60a5fa;
+}
+
+/* ==========================================================================
+   QUICK ACTIONS — LAYOUT & INTERACTION
+   ========================================================================== */
+.qa-section {
+  width: 100%;
+  padding-inline: var(--qa-space-x);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.mobile-prototype .qa-section {
+  margin: 10px -18px 8px;
+  width: calc(100% + 36px);
+}
+
+/* 4-dot page indicator above the row: first (active) is 18x6 pill, rest 6x6 */
+.qa-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.qa-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--qa-dot-inactive-bg);
+  transition:
+    width 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.qa-dot.is-active {
+  width: 18px;
+  height: 6px;
+  background-color: var(--qa-dot-active-bg);
+}
+
+/* 4 equal-width columns, 8px horizontal gap */
+.qa-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--qa-gap-col);
+  align-items: start;
+}
+
+/* Whole column (circle + label) is the button tap target (>= 44px) */
+.qa-item {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 0;
+  margin: 0;
+  min-width: 44px;
+  min-height: 44px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--qa-gap-stack);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform: scale(1);
+  transition: transform 340ms cubic-bezier(0.2, 1.4, 0.45, 0.95);
+}
+
+.qa-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Visible focus ring for keyboard and switch access */
+.qa-item:focus-visible {
+  outline: 2px solid var(--qa-focus-ring);
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+
+/* 56x56 flat circle — no shadows, no borders, no gradients */
+.qa-circle {
+  width: var(--qa-circle-size);
+  height: var(--qa-circle-size);
+  border-radius: 999px;
+  background: var(--qa-circle-bg);
+  color: var(--qa-icon-color);
+  border: none;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease;
+}
+
+.qa-circle svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+/* Optional Primary ("Send") solid brand circle + white icon */
+.qa-item.is-primary .qa-circle {
+  background: var(--qa-primary-bg);
+  color: var(--qa-primary-fg);
+}
+
+/* Quick press, then a soft spring back across the whole action. */
+.qa-item:active:not(:disabled) {
+  transform: scale(0.94);
+  transition-duration: 90ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.qa-item:active:not(:disabled) .qa-circle {
+  background: var(--qa-circle-bg-active);
+}
+
+.qa-item.is-primary:active:not(:disabled) .qa-circle {
+  background: var(--qa-primary-bg-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qa-item,
+  .qa-item .qa-circle {
+    transition: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qa-item:hover:not(:disabled) .qa-circle {
+    background: var(--qa-circle-bg-active);
+  }
+  .qa-item.is-primary:hover:not(:disabled) .qa-circle {
+    background: var(--qa-primary-bg-active);
+  }
+}
+
+/* Label: 12.5px, weight 500, single line, no wrapping */
+.qa-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--qa-ink);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* 2x2 Quick Action Cards matching video */
+.mobile-prototype .accounts-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin: 14px 0 18px;
+}
+.mobile-prototype .accounts-action-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  min-height: 58px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  touch-action: manipulation;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    transform 160ms cubic-bezier(0.25, 1, 0.5, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.mobile-prototype .accounts-action-card:active {
+  transform: scale(0.98);
+  background: var(--field);
+}
+.mobile-prototype .action-icon-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+}
+.mobile-prototype .action-icon-badge svg {
+  width: 20px;
+  height: 20px;
+}
+.mobile-prototype .action-icon-badge .transaction-symbol {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-prototype .action-icon-badge.is-income,
+.mobile-prototype .action-icon-badge.is-withdraw {
+  background: linear-gradient(
+    135deg,
+    rgba(214, 226, 137, 0.24) 0%,
+    rgba(202, 155, 247, 0.22) 100%
+  );
+  border: 1px solid rgba(202, 155, 247, 0.35);
+  box-shadow: 0 4px 12px rgba(202, 155, 247, 0.16);
+}
+.mobile-prototype .action-icon-badge.is-transfer {
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.16);
+}
+.mobile-prototype .action-icon-badge.is-card-options {
+  background: rgba(99, 102, 241, 0.14);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.16);
+}
+.mobile-prototype .action-icon-badge.is-adjust {
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  box-shadow: 0 4px 12px rgba(139, 92, 246, 0.16);
+}
+[data-theme="dark"] .mobile-prototype .action-icon-badge.is-income,
+[data-theme="dark"] .mobile-prototype .action-icon-badge.is-withdraw {
+  background: linear-gradient(
+    135deg,
+    rgba(214, 226, 137, 0.2) 0%,
+    rgba(202, 155, 247, 0.26) 100%
+  );
+  border-color: rgba(202, 155, 247, 0.45);
+}
+[data-theme="dark"] .mobile-prototype .action-icon-badge.is-transfer {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(59, 130, 246, 0.38);
+}
+[data-theme="dark"] .mobile-prototype .action-icon-badge.is-card-options {
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(99, 102, 241, 0.38);
+}
+[data-theme="dark"] .mobile-prototype .action-icon-badge.is-adjust {
+  background: rgba(139, 92, 246, 0.2);
+  border-color: rgba(139, 92, 246, 0.38);
+}
+.mobile-prototype .action-icon-badge.is-card-info {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.32);
+}
+.mobile-prototype .action-icon-badge.is-converter {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.32);
+}
+.mobile-prototype .action-label-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+}
+.mobile-prototype .action-label {
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.mobile-prototype .action-subhead {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--mut);
+  line-height: 1;
+}
+.mobile-prototype .prototype-header-cards-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Transactions Section */
+.mobile-prototype .accounts-transactions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 20px 0 10px;
+  padding: 0;
+}
+.mobile-prototype .accounts-transactions-header h2 {
+  font-size: 18px;
+  font-weight: 850;
+  color: var(--ink);
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.mobile-prototype .accounts-see-all-link {
+  font-size: 13px;
+  font-weight: 750;
+  color: #2563eb;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+[data-theme="dark"] .mobile-prototype .accounts-see-all-link {
+  color: #60a5fa;
+}
+.mobile-prototype .accounts-see-all-link:active {
+  opacity: 0.7;
+}
+.mobile-prototype .accounts-transactions-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+.mobile-prototype .accounts-tx-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease;
+}
+.mobile-prototype .accounts-tx-row:last-child {
+  border-bottom: 0;
+}
+.mobile-prototype .accounts-tx-row:active {
+  transform: scale(0.985);
+}
+.mobile-prototype .accounts-tx-icon-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  font-size: 19px;
+}
+.mobile-prototype .accounts-tx-icon-circle .category-symbol,
+.mobile-prototype .accounts-tx-icon-circle .transaction-symbol {
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-prototype .accounts-tx-icon-circle[style*="--c"] {
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+  color: var(--c);
+}
+.mobile-prototype .accounts-tx-icon-circle.is-income {
+  background: linear-gradient(
+    135deg,
+    rgba(214, 226, 137, 0.22) 0%,
+    rgba(202, 155, 247, 0.2) 100%
+  );
+  color: #a855f7;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-transfer {
+  background: #eff6ff;
+  color: #2563eb;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-adjust,
+.mobile-prototype .accounts-tx-icon-circle.is-adjustment {
+  background: #faf5ff;
+  color: #8b5cf6;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-food {
+  background: #fff7ed;
+  color: #f97316;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-transport {
+  background: #eff6ff;
+  color: #2563eb;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-health,
+.mobile-prototype .accounts-tx-icon-circle.is-medicine {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-grocery,
+.mobile-prototype .accounts-tx-icon-circle.is-shopping {
+  background: #f5f3ff;
+  color: #8b5cf6;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-bills {
+  background: #fefce8;
+  color: #ca8a04;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-home {
+  background: #ecfdf5;
+  color: #10b981;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-entertainment {
+  background: #ecfeff;
+  color: #06b6d4;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-education {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-loan {
+  background: #f0fdfa;
+  color: #0d9488;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-savings {
+  background: #fdf2f8;
+  color: #be185d;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-other {
+  background: #f1f5f9;
+  color: #64748b;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-spotify {
+  background: rgba(37, 216, 101, 0.15);
+  color: #25d865;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-netflix {
+  background: rgba(229, 9, 20, 0.14);
+  color: #e50914;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-yt,
+.mobile-prototype .accounts-tx-icon-circle.is-yt-music {
+  background: rgba(255, 75, 75, 0.15);
+  color: #ff4b4b;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-chatgpt {
+  background: rgba(116, 170, 156, 0.18);
+  color: #74aa9c;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-claude {
+  background: rgba(217, 119, 87, 0.18);
+  color: #d97757;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-apple-music {
+  background: rgba(255, 77, 109, 0.16);
+  color: #ff4d6d;
+}
+.mobile-prototype .accounts-tx-icon-circle.is-gemini {
+  background: rgba(104, 132, 247, 0.18);
+  color: #6884f7;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle[style*="--c"] {
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  color: var(--c);
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-income {
+  background: linear-gradient(
+    135deg,
+    rgba(214, 226, 137, 0.18) 0%,
+    rgba(202, 155, 247, 0.24) 100%
+  );
+  color: #d8b4fe;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-transfer {
+  background: rgba(59, 130, 246, 0.18);
+  color: #60a5fa;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-adjust,
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-adjustment {
+  background: rgba(139, 92, 246, 0.18);
+  color: #c084fc;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-food {
+  background: rgba(249, 115, 22, 0.18);
+  color: #fb923c;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-transport {
+  background: rgba(37, 99, 235, 0.18);
+  color: #60a5fa;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-health,
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-medicine {
+  background: rgba(220, 38, 38, 0.18);
+  color: #f87171;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-grocery,
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-shopping {
+  background: rgba(139, 92, 246, 0.18);
+  color: #c084fc;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-bills {
+  background: rgba(234, 179, 8, 0.18);
+  color: #facc15;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-home {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+[data-theme="dark"]
+  .mobile-prototype
+  .accounts-tx-icon-circle.is-entertainment {
+  background: rgba(6, 182, 212, 0.18);
+  color: #22d3ee;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-education {
+  background: rgba(79, 70, 229, 0.18);
+  color: #818cf8;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-loan {
+  background: rgba(13, 148, 136, 0.18);
+  color: #2dd4bf;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-savings {
+  background: rgba(190, 24, 93, 0.18);
+  color: #f472b6;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-other {
+  background: rgba(100, 116, 139, 0.18);
+  color: #94a3b8;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-spotify {
+  background: rgba(37, 216, 101, 0.22);
+  color: #25d865;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-netflix {
+  background: rgba(229, 9, 20, 0.22);
+  color: #ff4d58;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-yt,
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-yt-music {
+  background: rgba(255, 75, 75, 0.22);
+  color: #ff6e6e;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-chatgpt {
+  background: rgba(116, 170, 156, 0.24);
+  color: #8ed0c0;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-claude {
+  background: rgba(217, 119, 87, 0.24);
+  color: #f39778;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-apple-music {
+  background: rgba(255, 77, 109, 0.22);
+  color: #ff758f;
+}
+[data-theme="dark"] .mobile-prototype .accounts-tx-icon-circle.is-gemini {
+  background: rgba(104, 132, 247, 0.24);
+  color: #8fa5ff;
+}
+
+:root[data-theme="dark"] .mobile-prototype .category-symbol-img,
+:root[data-theme="dark"] .mobile-prototype .transaction-symbol-img,
+.mobile-prototype[data-theme="dark"] .category-symbol-img,
+.mobile-prototype[data-theme="dark"] .transaction-symbol-img {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+.mobile-prototype .chips button.on,
+.mobile-prototype .cg button.on {
+  --icon-ink: #f8fafc;
+  --icon-inner-ink: #182036;
+}
+.mobile-prototype .accounts-tx-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.mobile-prototype .accounts-tx-title {
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .accounts-tx-date {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--mut);
+}
+.mobile-prototype .accounts-tx-adj-note {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mut);
+}
+.mobile-prototype .accounts-tx-amount {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.mobile-prototype .accounts-tx-amount.is-positive {
+  color: #10b981;
+}
+.mobile-prototype .accounts-tx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 38px 20px 32px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.mobile-prototype .accounts-tx-empty-icon-wrap {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  margin-bottom: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.mobile-prototype .accounts-tx-empty-glow {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--card-accent, #3b82f6) 0%,
+    transparent 72%
+  );
+  filter: blur(16px);
+  opacity: 0.28;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+
+[data-theme="dark"] .mobile-prototype .accounts-tx-empty-glow {
+  opacity: 0.22;
+  filter: blur(16px);
+}
+
+.mobile-prototype .accounts-tx-empty-badge {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: 24px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  display: grid;
+  place-items: center;
+  color: var(--card-accent, #3b82f6);
+}
+
+[data-theme="dark"] .mobile-prototype .accounts-tx-empty-badge {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.38);
+}
+
+.mobile-prototype .accounts-tx-empty-svg {
+  width: 38px;
+  height: 38px;
+  display: block;
+}
+
+.mobile-prototype .accounts-tx-empty-doc {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 2;
+  opacity: 0.85;
+}
+
+[data-theme="dark"] .mobile-prototype .accounts-tx-empty-doc {
+  fill: rgba(255, 255, 255, 0.03);
+}
+
+.mobile-prototype .accounts-tx-empty-bubble {
+  fill: var(--card);
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+[data-theme="dark"] .mobile-prototype .accounts-tx-empty-bubble {
+  fill: #1a1e21;
+}
+
+.mobile-prototype .accounts-tx-empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 280px;
+}
+
+.mobile-prototype .accounts-tx-empty-title {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+
+.mobile-prototype .accounts-tx-empty-desc {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--mut);
+  margin: 0;
+}
+
+.mobile-prototype .accounts-tx-empty-card-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mobile-prototype .accounts-tx-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.mobile-prototype .accounts-tx-empty-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  border: 1px solid transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    opacity 120ms ease,
+    background-color 120ms ease;
+}
+
+.mobile-prototype .accounts-tx-empty-btn:active {
+  transform: scale(0.96);
+  opacity: 0.85;
+}
+
+.mobile-prototype .accounts-tx-empty-btn.is-primary {
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .mobile-prototype .accounts-tx-empty-btn.is-primary {
+  background: #f0f3f1;
+  color: #101613;
+  border-color: #f0f3f1;
+}
+
+.mobile-prototype .accounts-tx-empty-btn.is-secondary {
+  background: var(--bg);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.mobile-prototype .accounts-tx-empty-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mobile-prototype .accounts-tx-empty-frozen {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.12);
+  color: #3b82f6;
+  font-size: 12.5px;
+  font-weight: 650;
+  margin-top: 16px;
+}
+
+.mobile-prototype .accounts-tx-empty-unlock-btn {
+  background: none;
+  border: none;
+  color: #3b82f6;
+  font-size: 12.5px;
+  font-weight: 750;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* ───────────── Add Card Flow (Senior Native App Dev Redesign) ───────────── */
+.mobile-prototype .add-new-card-catalog {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.mobile-prototype .add-card-customize-flow {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.mobile-prototype .add-card-sheet-header-inner {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.mobile-prototype .sheet-header .add-card-header-bar {
+  touch-action: none;
+}
+.mobile-prototype .sheet-header .add-card-header-bar:last-child {
+  margin-bottom: 0;
+}
+.mobile-prototype .sheet-header .add-card-filter-track {
+  margin: 4px 0 2px;
+  touch-action: pan-x;
+}
+.mobile-prototype .add-card-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  position: relative;
+  min-height: 40px;
+}
+.mobile-prototype .add-card-header-bar.is-centered {
+  justify-content: center;
+}
+.mobile-prototype .add-card-header-spacer {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  pointer-events: none;
+}
+.mobile-prototype .add-card-title {
+  font-size: 19px;
+  font-weight: 850;
+  color: var(--ink);
+  margin: 0;
+  text-align: center;
+  flex: 1;
+  letter-spacing: -0.025em;
+}
+.mobile-prototype .add-card-back-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease;
+}
+.mobile-prototype .add-card-back-btn:active {
+  transform: scale(0.92);
+}
+.mobile-prototype .add-card-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 4px 0 12px;
+}
+.mobile-prototype .add-card-search-input {
+  width: 100%;
+  height: 44px;
+  border-radius: 14px;
+  padding: 0 38px 0 42px;
+  background: var(--bg);
+  border: 1.5px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  outline: none;
+  box-sizing: border-box;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+.mobile-prototype .add-card-search-input:focus {
+  border-color: #2563eb;
+  background: var(--card);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.mobile-prototype .add-card-search-icon {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  color: var(--mut);
+  pointer-events: none;
+}
+.mobile-prototype .add-card-search-clear {
+  position: absolute;
+  right: 12px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--mut);
+  font-size: 14px;
+  line-height: 1;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+.mobile-prototype .add-card-filter-track {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  margin: 4px 0 14px;
+  padding: 2px 0 4px;
+}
+.mobile-prototype .add-card-filter-track::-webkit-scrollbar {
+  display: none;
+}
+.mobile-prototype .add-card-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--mut);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: all 160ms ease;
+}
+.mobile-prototype .add-card-filter-chip.is-active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+.mobile-prototype .add-card-filter-chip:active {
+  transform: scale(0.95);
+}
+.mobile-prototype .add-card-template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 24px;
+}
+.mobile-prototype .add-card-template-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 56px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: left;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.mobile-prototype .add-card-template-row:active {
+  transform: scale(0.985);
+  background: color-mix(in srgb, var(--card) 92%, var(--line));
+}
+
+/* ──── Prototype Mini Card Preview (Shared Layout, 4 Card Types) ──── */
+.mobile-prototype .mini-card-preview,
+.mobile-prototype .mini-card-preview.c {
+  position: relative;
+  box-sizing: border-box;
+  width: 56px;
+  height: 35px;
+  flex: 0 0 56px;
+  border-radius: 5px;
+  padding: 4px;
+  color: var(--fg, #ffffff);
+  background: var(--a, #2b2d33);
+  border: none;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 6px 12px -6px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  isolation: isolate;
+  transform: translateZ(0);
+  font-family:
+    "Manrope Variable",
+    "Manrope",
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+.mobile-prototype .mini-card-preview.cr {
+  background: linear-gradient(135deg, var(--a), var(--b));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 6px 12px -6px rgba(0, 0, 0, 0.35);
+}
+.mobile-prototype .mini-card-preview.vt {
+  background: linear-gradient(135deg, var(--a), var(--b));
+  border: 1px dashed rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    0 6px 12px -6px rgba(0, 0, 0, 0.35);
+}
+.mobile-prototype .mini-card-preview .ch {
+  position: absolute;
+  left: 4.5px;
+  top: 4.5px;
+  width: 8.5px;
+  height: 6.5px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 1.6px;
+  opacity: 0.75;
+  font-style: normal;
+}
+.mobile-prototype .mini-card-preview .ch::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid currentColor;
+  transform: translateX(-0.5px);
+}
+.mobile-prototype .mini-card-preview.vt .ch,
+.mobile-prototype .mini-card-preview.vt .ch::after {
+  border-style: dashed;
+}
+.mobile-prototype .mini-card-preview .mk {
+  position: absolute;
+  right: 4.5px;
+  top: 4.8px;
+  font-size: 4.4px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.9;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mobile-prototype .mini-card-preview .n {
+  position: absolute;
+  left: 4.5px;
+  bottom: 4px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-weight: 600;
+  font-size: 5.2px;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mobile-prototype .mini-card-preview .v {
+  position: absolute;
+  right: 4.5px;
+  bottom: 3.6px;
+  font-style: italic;
+  font-weight: 800;
+  font-size: 5.8px;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mobile-prototype .mini-card-preview .amex {
+  position: absolute;
+  right: 4.5px;
+  bottom: 3.8px;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mobile-prototype .mini-card-preview .m {
+  position: absolute;
+  right: 4.5px;
+  bottom: 3.8px;
+  width: 10px;
+  height: 6.2px;
+  font-style: normal;
+}
+.mobile-prototype .mini-card-preview .m::before,
+.mobile-prototype .mini-card-preview .m::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 6.2px;
+  height: 6.2px;
+  border-radius: 50%;
+}
+.mobile-prototype .mini-card-preview .m::before {
+  left: 0;
+  background: #eb001b;
+}
+.mobile-prototype .mini-card-preview .m::after {
+  left: 3.8px;
+  background: #f79e1b;
+  opacity: 0.92;
+}
+.mobile-prototype .mini-card-preview .gl {
+  position: absolute;
+  left: 4.5px;
+  top: 4.5px;
+  width: 9.5px;
+  height: 9.5px;
+  margin: 0;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 4.8px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+}
+.mobile-prototype .mini-card-preview .gl.ring {
+  margin: 0;
+}
+.mobile-prototype .mini-card-preview .gl.ring::after {
+  content: "";
+  width: 3.5px;
+  height: 3.5px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.mobile-prototype .mini-card-preview.is-cash {
+  background: var(--cash-bg, #23403c);
+  color: #ffffff;
+  font-family: var(--cash-font, "Space Grotesk", sans-serif);
+}
+.mobile-prototype .mini-card-preview.is-cash .cash-mini-tk {
+  position: absolute;
+  right: -2px;
+  bottom: -10px;
+  font-family: var(--cash-mark-font, "Hind Siliguri", sans-serif);
+  font-size: 42px;
+  font-weight: 700;
+  line-height: 1;
+  font-style: normal;
+  color: var(--cash-accent, #f2f7f6);
+  opacity: 0.18;
+  pointer-events: none;
+}
+.mobile-prototype .mini-card-preview.is-cash .cash-mini-tk-o {
+  right: 0;
+  bottom: -8.5px;
+  color: transparent;
+  -webkit-text-stroke: 0.6px var(--cash-accent, rgba(255, 255, 255, 0.5));
+  opacity: 0.45;
+}
+.mobile-prototype .mini-card-preview.is-cash .cash-mini-lbl {
+  position: absolute;
+  left: 4.5px;
+  top: 4.5px;
+  font-size: 4.6px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.mobile-prototype .cash-currency-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mobile-prototype .cash-currency-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.mobile-prototype .cash-currency-pill:active {
+  transform: scale(0.96);
+}
+.mobile-prototype .cash-currency-pill.is-selected {
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--ink),
+    0 4px 12px rgba(0, 0, 0, 0.08);
+}
+:root[data-theme="dark"] .mobile-prototype .cash-currency-pill.is-selected,
+.mobile-prototype[data-theme="dark"] .cash-currency-pill.is-selected {
+  border-color: #f8fafc;
+  box-shadow:
+    0 0 0 1px #f8fafc,
+    0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.mobile-prototype .cash-currency-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.mobile-prototype .cash-currency-code {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.mobile-prototype .cash-sync-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, var(--line));
+  background: color-mix(in srgb, var(--ink) 3%, var(--card));
+  margin-bottom: 14px;
+}
+.mobile-prototype .cash-sync-box.is-overdrawn {
+  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.07);
+}
+.mobile-prototype .cash-sync-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.mobile-prototype .cash-sync-input-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+  outline: none;
+}
+
+/* ───────────── Prototype 2×2 Account Card Grid (Paid From, Income, Adjust & Transfer) ───────────── */
+.mobile-prototype .tx-account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 11px;
+  width: 100%;
+  margin: 2px 0 4px;
+}
+
+.mobile-prototype .tx-account-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 106px;
+  height: 100%;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1.5px solid color-mix(in srgb, var(--line) 92%, var(--ink) 8%);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  box-sizing: border-box;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+  transition:
+    transform 170ms cubic-bezier(0.2, 0.85, 0.25, 1.18),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    opacity 160ms ease;
+}
+
+.mobile-prototype .tx-account-card:not(:disabled):active {
+  transform: scale(0.975);
+}
+
+.mobile-prototype .tx-account-card.is-selected {
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 0.6px var(--ink),
+    0 6px 18px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme="dark"] .mobile-prototype .tx-account-card,
+.mobile-prototype[data-theme="dark"] .tx-account-card {
+  background: color-mix(in srgb, var(--card) 92%, #ffffff 4%);
+  border-color: rgba(255, 255, 255, 0.11);
+}
+
+:root[data-theme="dark"] .mobile-prototype .tx-account-card.is-selected,
+.mobile-prototype[data-theme="dark"] .tx-account-card.is-selected {
+  border-color: #f8fafc;
+  background: color-mix(in srgb, var(--card) 86%, #ffffff 7%);
+  box-shadow:
+    0 0 0 0.6px #f8fafc,
+    0 8px 22px rgba(0, 0, 0, 0.36);
+}
+
+.mobile-prototype .tx-account-card.is-sending-source,
+.mobile-prototype .tx-account-card.is-frozen-disabled {
+  border: 1.5px dashed color-mix(in srgb, var(--mut) 42%, var(--line));
+  background: color-mix(in srgb, var(--bg) 56%, var(--card));
+  box-shadow: none;
+  cursor: default;
+  transform: none !important;
+}
+
+:root[data-theme="dark"] .mobile-prototype .tx-account-card.is-sending-source,
+:root[data-theme="dark"] .mobile-prototype .tx-account-card.is-frozen-disabled,
+.mobile-prototype[data-theme="dark"] .tx-account-card.is-sending-source,
+.mobile-prototype[data-theme="dark"] .tx-account-card.is-frozen-disabled {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.mobile-prototype .tx-account-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 31px;
+  margin-bottom: 12px;
+}
+
+.mobile-prototype .tx-account-mini-card,
+.mobile-prototype .mini-card-preview.tx-account-mini-card {
+  width: 50px;
+  height: 31px;
+  flex: 0 0 50px;
+  padding: 3.5px;
+  border-radius: 4.5px;
+  transition:
+    filter 180ms ease,
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.mobile-prototype .tx-account-mini-card .ch {
+  left: 4px;
+  top: 4px;
+  width: 7.8px;
+  height: 5.8px;
+}
+
+.mobile-prototype .tx-account-mini-card .gl {
+  left: 4px;
+  top: 4px;
+  width: 8.6px;
+  height: 8.6px;
+  font-size: 4.4px;
+}
+
+.mobile-prototype .tx-account-mini-card .gl.ring::after {
+  width: 3.2px;
+  height: 3.2px;
+}
+
+.mobile-prototype .tx-account-mini-card .mk {
+  right: 4px;
+  top: 4.2px;
+  font-size: 4px;
+}
+
+.mobile-prototype .tx-account-mini-card .n {
+  left: 4px;
+  bottom: 3.5px;
+  font-size: 4.8px;
+}
+
+.mobile-prototype .tx-account-mini-card .v {
+  right: 4px;
+  bottom: 3.2px;
+  font-size: 5.3px;
+}
+
+.mobile-prototype .tx-account-mini-card .amex {
+  right: 4px;
+  bottom: 3.4px;
+  font-size: 4.6px;
+}
+
+.mobile-prototype .tx-account-mini-card .m {
+  right: 4px;
+  bottom: 3.5px;
+  width: 9px;
+  height: 5.6px;
+}
+
+.mobile-prototype .tx-account-mini-card .m::before,
+.mobile-prototype .tx-account-mini-card .m::after {
+  width: 5.6px;
+  height: 5.6px;
+}
+
+.mobile-prototype .tx-account-mini-card .m::after {
+  left: 3.4px;
+}
+
+.mobile-prototype .tx-account-card.is-sending-source .tx-account-mini-card,
+.mobile-prototype .tx-account-card.is-frozen-disabled .tx-account-mini-card {
+  filter: grayscale(1) contrast(0.92);
+  opacity: 0.5;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.mobile-prototype .tx-account-card-badges {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 22px;
+  flex-shrink: 0;
+}
+
+.mobile-prototype .tx-account-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: #b45309;
+  flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .mobile-prototype .tx-account-star,
+.mobile-prototype[data-theme="dark"] .tx-account-star {
+  color: #f59e0b;
+}
+
+.mobile-prototype .tx-account-star svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+  stroke: none;
+  display: block;
+}
+
+.mobile-prototype .tx-account-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.82;
+}
+
+.mobile-prototype .tx-account-check {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  display: grid;
+  place-items: center;
+  animation: tx-account-check-in 190ms cubic-bezier(0.2, 0.9, 0.3, 1.28) both;
+}
+
+:root[data-theme="dark"] .mobile-prototype .tx-account-check,
+.mobile-prototype[data-theme="dark"] .tx-account-check {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.mobile-prototype .tx-account-check svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  fill: none;
+  display: block;
+}
+
+@keyframes tx-account-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mobile-prototype .tx-account-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2.5px;
+  min-width: 0;
+  width: 100%;
+  margin-top: auto;
+}
+
+.mobile-prototype .tx-account-card-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  min-height: 18.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 160ms ease;
+}
+
+.mobile-prototype .tx-account-card.is-sending-source .tx-account-card-name,
+.mobile-prototype .tx-account-card.is-frozen-disabled .tx-account-card-name {
+  color: var(--mut);
+}
+
+.mobile-prototype .tx-account-card-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut);
+  line-height: 1.25;
+  min-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-prototype .tx-account-dots {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+}
+
+.mobile-prototype .tx-account-last4 {
+  font-family:
+    ui-monospace, "SF Mono", Menlo, "Manrope Variable", "Manrope", monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Transfer TO Header Row & Swap Pill Button */
+.mobile-prototype .tx-transfer-to-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+
+.mobile-prototype .tx-transfer-to-header .lbl {
+  margin: 0;
+}
+
+.mobile-prototype .tx-transfer-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--line) 90%, var(--ink) 10%);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 1.5px 4px rgba(0, 0, 0, 0.03);
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.85, 0.25, 1.2),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.mobile-prototype .tx-transfer-swap-btn:not(:disabled):active {
+  transform: scale(0.95);
+  background: var(--bg);
+}
+
+.mobile-prototype .tx-transfer-swap-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+:root[data-theme="dark"] .mobile-prototype .tx-transfer-swap-btn,
+.mobile-prototype[data-theme="dark"] .tx-transfer-swap-btn {
+  background: color-mix(in srgb, var(--card) 92%, #ffffff 4%);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.mobile-prototype .tx-transfer-swap-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  fill: none;
+  flex-shrink: 0;
+}
+
+/* ──── Card Row Meta & Trailing Accessory ──── */
+.mobile-prototype .add-card-template-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+  flex: 1;
+  min-width: 0;
+}
+.mobile-prototype .add-card-template-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.mobile-prototype .add-card-template-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.mobile-prototype .add-card-template-trailing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.mobile-prototype .add-card-currency-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  background: var(--field);
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  border-radius: 8px;
+  letter-spacing: 0.04em;
+}
+[data-theme="dark"] .mobile-prototype .add-card-currency-pill {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--muted);
+}
+.mobile-prototype .add-card-template-chevron {
+  font-size: 18px;
+  color: var(--mut);
+  line-height: 1;
+  opacity: 0.75;
+}
+
+/* ──── Customize Form ──── */
+.mobile-prototype .add-card-network-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.mobile-prototype .add-card-network-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border-radius: 16px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--mut);
+  font-size: 11.5px;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+.mobile-prototype .add-card-network-btn:active {
+  transform: scale(0.96);
+}
+.mobile-prototype .add-card-network-btn.is-selected {
+  border-color: var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.08),
+    0 0 0 1px var(--ink);
+  transform: translateY(-1px);
+}
+[data-theme="dark"] .mobile-prototype .add-card-network-btn {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+[data-theme="dark"] .mobile-prototype .add-card-network-btn.is-selected {
+  border-color: #f8fafc;
+  background: #1e242a;
+  color: #f8fafc;
+  box-shadow:
+    0 4px 18px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+}
+.mobile-prototype .add-card-network-btn .card-network-badge {
+  --visa-badge-filter: brightness(0);
+}
+[data-theme="dark"]
+  .mobile-prototype
+  .add-card-network-btn
+  .card-network-badge {
+  --visa-badge-filter: brightness(0) invert(1);
+}
+.mobile-prototype .add-card-type-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 4px;
+}
+.mobile-prototype .add-card-type-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--mut);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mobile-prototype .add-card-type-pill:active {
+  transform: scale(0.97);
+}
+.mobile-prototype .add-card-type-pill.is-selected {
+  background: var(--ink);
+  color: var(--card);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  font-weight: 800;
+}
+[data-theme="dark"] .mobile-prototype .add-card-type-pill.is-selected {
+  background: #f8fafc;
+  color: #0f172a;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.mobile-prototype .add-card-live-preview-wrap {
+  width: 100%;
+  max-width: 326px;
+  margin: 0 auto 16px;
+  display: flex;
+  justify-content: center;
+}
+.mobile-prototype .add-card-live-preview-wrap .wallet-card {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1.586;
+  border-radius: 20px;
+  box-shadow:
+    0 16px 36px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.mobile-prototype .add-card-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.mobile-prototype .add-card-section-label {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 0 0 2px;
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .add-card-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mobile-prototype .add-card-input-lbl {
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.mobile-prototype .add-card-native-input {
+  width: 100%;
+  height: 48px;
+  border-radius: 14px;
+  padding: 0 16px;
+  background: var(--bg);
+  border: 1.5px solid var(--line);
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+  outline: none;
+  box-sizing: border-box;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+.mobile-prototype .add-card-native-input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.mobile-prototype .add-card-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.mobile-prototype .add-card-balance-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.mobile-prototype .add-card-curr-prefix {
+  position: absolute;
+  left: 14px;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--mut);
+  pointer-events: none;
+  z-index: 2;
+  line-height: 1;
+}
+.mobile-prototype .add-card-balance-input,
+.mobile-prototype .card-options-field input.add-card-balance-input,
+.mobile-prototype .card-options-field .add-card-balance-input-wrap input,
+.mobile-prototype .add-card-field .add-card-balance-input-wrap input {
+  padding-left: 38px !important;
+  font-size: 16px;
+  font-weight: 750;
+}
+.mobile-prototype .add-card-native-input::placeholder {
+  color: var(--mut);
+  opacity: 0.45;
+  font-weight: 500;
+}
+.mobile-prototype .wallet-card-num-placeholder {
+  opacity: 0.38;
+  letter-spacing: 0.08em;
+}
+.mobile-prototype .add-card-submit-cta {
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  margin: 18px 0 calc(14px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  border-radius: 16px;
+  border: 0;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+}
+.mobile-prototype .add-card-submit-cta:active {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+[data-theme="dark"] .mobile-prototype .add-card-submit-cta {
+  background: #f8fafc;
+  color: #0f172a;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+.mobile-prototype .add-card-safe-disclaimer {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--mut);
+  text-align: center;
+  margin: 12px 6px 0;
+  opacity: 0.82;
+}
+
+/* Success Modal matching video */
+.mobile-prototype .add-card-success-sheet {
+  padding: 28px 20px calc(24px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+}
+.mobile-prototype .add-card-success-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  max-width: 350px;
+  margin: 0 auto;
+}
+.mobile-prototype .add-card-success-icon-wrap {
+  width: 80px;
+  height: 80px;
+  margin: 12px auto 22px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-prototype .add-card-success-svg {
+  width: 100%;
+  height: 100%;
+}
+.mobile-prototype .add-card-success-ring {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 3.5;
+  stroke-dasharray: 220;
+  stroke-dashoffset: 0;
+  animation: card-success-ring 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.mobile-prototype .add-card-success-check {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 60;
+  stroke-dashoffset: 0;
+  animation: card-success-check 400ms 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes card-success-ring {
+  from {
+    stroke-dashoffset: 220;
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+  to {
+    stroke-dashoffset: 0;
+    transform: rotate(0deg);
+    transform-origin: center;
+  }
+}
+@keyframes card-success-check {
+  from {
+    stroke-dashoffset: 60;
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+.mobile-prototype .add-card-success-title {
+  font-size: 21px;
+  font-weight: 850;
+  color: var(--ink);
+  margin: 0 0 10px;
+  line-height: 1.3;
+  text-align: center;
+  width: 100%;
+}
+.mobile-prototype .add-card-success-desc {
+  font-size: 14.5px;
+  color: var(--mut);
+  margin: 0 0 28px;
+  line-height: 1.5;
+  max-width: 300px;
+  text-align: center;
+}
+.mobile-prototype .add-card-home-cta {
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 16px;
+  border: 0;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+  margin-top: 6px;
+}
+.mobile-prototype .add-card-home-cta:active {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+[data-theme="dark"] .mobile-prototype .add-card-home-cta {
+  background: #f8fafc;
+  color: #0f172a;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* ───────────── Card Options & Management Sheet ───────────── */
+.mobile-prototype .card-options-sheet-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.mobile-prototype .card-options-sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  width: 100%;
+  max-width: 340px;
+  margin-left: auto;
+  margin-right: auto;
+  touch-action: none;
+}
+.mobile-prototype .card-options-header-text h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 850;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.mobile-prototype .card-options-subhead {
+  font-size: 12.5px;
+  color: var(--mut);
+  font-weight: 600;
+  margin-top: 2px;
+  display: block;
+}
+.mobile-prototype .card-options-switcher-wrap {
+  margin: 0 -18px 14px;
+  padding: 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+.mobile-prototype .sheet-header .card-options-switcher-wrap {
+  margin-bottom: 2px;
+}
+.mobile-prototype .card-options-switcher-wrap::-webkit-scrollbar {
+  display: none;
+}
+.mobile-prototype .card-options-switcher-track {
+  display: flex;
+  gap: 8px;
+  width: max-content;
+  padding-bottom: 2px;
+}
+.mobile-prototype .card-options-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 160ms ease;
+  white-space: nowrap;
+}
+.mobile-prototype .card-options-pill.is-selected {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+.mobile-prototype .card-options-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.mobile-prototype .card-options-pill.is-add-pill {
+  border-style: dashed;
+  color: #2563eb;
+  border-color: rgba(37, 99, 235, 0.4);
+}
+.mobile-prototype .card-options-card-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 340px;
+  margin: 0 auto 14px;
+}
+.mobile-prototype .card-options-live-card-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.mobile-prototype .card-options-live-card-wrap .wallet-card {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1.586;
+  border-radius: 20px;
+}
+.mobile-prototype .card-options-quick-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 12px;
+}
+.mobile-prototype .card-options-quick-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.mobile-prototype .card-options-bar-btn {
+  flex: 1 1 0px;
+  min-width: 0;
+  height: 42px;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+  transition: all 140ms ease;
+  box-sizing: border-box;
+}
+.mobile-prototype .card-options-quick-row.is-wallet-row .card-options-bar-btn {
+  font-size: 13px;
+  font-weight: 750;
+}
+.mobile-prototype .card-options-bar-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.mobile-prototype .card-options-bar-btn span {
+  white-space: nowrap;
+  line-height: 1;
+  text-align: center;
+}
+.mobile-prototype .card-options-bar-btn:active {
+  transform: scale(0.96);
+}
+.mobile-prototype .card-options-bar-btn.is-active {
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+  border-color: rgba(37, 99, 235, 0.35);
+}
+.mobile-prototype .card-options-bar-btn.is-copied {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.mobile-prototype .card-options-bar-btn .card-options-icon-check {
+  animation: card-options-check-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
+}
+@keyframes card-options-check-pop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.mobile-prototype .card-options-bar-btn.is-frozen {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.mobile-prototype .card-options-edit-section {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.mobile-prototype .card-options-section-title {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  font-weight: 850;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .card-options-form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mobile-prototype .card-options-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mobile-prototype .card-options-field label {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.mobile-prototype .card-options-field input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  outline: none;
+  box-sizing: border-box;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.mobile-prototype .card-options-field input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.mobile-prototype .card-options-theme-grid {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.mobile-prototype .card-options-theme-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.mobile-prototype .card-options-theme-swatch:hover {
+  transform: scale(1.06);
+}
+.mobile-prototype .card-options-theme-swatch.is-selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--ink);
+  transform: scale(1.1);
+}
+.mobile-prototype .card-options-balance-row {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-bottom: 14px;
+}
+.mobile-prototype .card-options-balance-lbl {
+  font-size: 11px;
+  color: var(--mut);
+  font-weight: 750;
+  display: block;
+}
+.mobile-prototype .card-options-balance-num {
+  font-size: 16px;
+  font-weight: 850;
+  color: #10b981;
+}
+.mobile-prototype .card-options-adj-btn {
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: background-color 120ms ease;
+}
+.mobile-prototype .card-options-adj-btn:active {
+  background: var(--field);
+}
+.mobile-prototype .card-options-sheet-actions {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 calc(20px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+.mobile-prototype .card-options-save-cta {
+  width: 100%;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: 0.01em;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+.mobile-prototype .card-options-save-cta:active {
+  transform: scale(0.98);
+  opacity: 0.9;
+}
+[data-theme="dark"] .mobile-prototype .card-options-save-cta {
+  background: #f8fafc;
+  color: #0f172a;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+.mobile-prototype .card-options-delete-cta {
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 16px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  font-size: 14.5px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+.mobile-prototype .card-options-delete-cta:active {
+  background: rgba(239, 68, 68, 0.16);
+}
+/* ───────────── Confirmation Modal Popup ───────────── */
+.mobile-prototype .confirm-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.65);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: prototype-fade-in 160ms ease-out both;
+  touch-action: none;
+}
+.mobile-prototype .confirm-modal-box {
+  width: 100%;
+  max-width: 320px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 24px 20px 20px;
+  text-align: center;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+  animation: prototype-dialog-up 240ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.mobile-prototype .confirm-modal-icon-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+.mobile-prototype .confirm-modal-icon-badge svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+}
+.mobile-prototype .confirm-modal-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 850;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-align: center;
+}
+.mobile-prototype .confirm-modal-message {
+  margin: 0 0 20px;
+  font-size: 13.5px;
+  color: var(--mut);
+  line-height: 1.45;
+  text-align: center;
+}
+.mobile-prototype .confirm-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+.mobile-prototype .confirm-modal-btn {
+  height: 46px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+  border: 0;
+}
+.mobile-prototype .confirm-modal-btn:active {
+  transform: scale(0.96);
+}
+.mobile-prototype .confirm-modal-btn.is-cancel {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.mobile-prototype .confirm-modal-btn.is-cancel:active {
+  background: var(--field);
+}
+.mobile-prototype .confirm-modal-btn.is-destructive {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.32);
+}
+.mobile-prototype .confirm-modal-btn.is-destructive:active {
+  background: #b91c1c;
+}
+
+/* ───────────── Empty Wallet Deck & Locked Card States ───────────── */
+.mobile-prototype .cards-deck-container.is-empty {
+  padding: 14px 0 6px;
+}
+.mobile-prototype .wallet-card-empty-state {
+  width: 100%;
+  max-width: 340px;
+  min-height: 184px;
+  margin: 0 auto;
+  padding: 22px 20px;
+  border-radius: 22px;
+  border: 1.5px dashed color-mix(in srgb, var(--ink) 22%, var(--line));
+  background: color-mix(in srgb, var(--card) 86%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.mobile-prototype .wallet-card-empty-state:active {
+  transform: scale(0.97);
+}
+.mobile-prototype .wallet-card-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+  display: grid;
+  place-items: center;
+}
+[data-theme="dark"] .mobile-prototype .wallet-card-empty-icon {
+  background: rgba(96, 165, 250, 0.16);
+  color: #60a5fa;
+}
+.mobile-prototype .wallet-card-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 250px;
+}
+.mobile-prototype .wallet-card-empty-copy strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .wallet-card-empty-copy span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--mut);
+  line-height: 1.38;
+}
+.mobile-prototype .wallet-card-empty-cta {
+  margin-top: 2px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+}
+.mobile-prototype .wallet-card.is-frozen .wallet-card-surface {
+  filter: saturate(0.65);
+}
+.mobile-prototype .wallet-card-locked-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.34);
+  border: 1px solid rgba(254, 202, 202, 0.55);
+  color: #fecaca;
+  font-size: 7.5px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+.mobile-prototype .wallet-card-primary-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.34);
+  border: 1px solid rgba(167, 243, 208, 0.55);
+  color: #a7f3d0;
+  font-size: 7.5px;
+  font-weight: 850;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+.mobile-prototype .wallet-card-overdrawn-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.35);
+  border: 1px solid rgba(253, 230, 138, 0.6);
+  color: #fef3c7;
+  font-size: 7.5px;
+  font-weight: 850;
+  letter-spacing: 0.05em;
+  vertical-align: middle;
+}
+.mobile-prototype .wallet-card-balance-val.is-overdrawn {
+  color: #fca5a5 !important;
+}
+.mobile-prototype .wallet-card.is-cash .wallet-card-balance-val.is-overdrawn {
+  color: #f39a92 !important;
+}
+.mobile-prototype .card-options-bar-btn.is-primary-card {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #059669;
+}
+html[data-theme="dark"]
+  .mobile-prototype
+  .card-options-bar-btn.is-primary-card {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+/* ───────────── Lock Screen Container & Security Passcode Form ───────────── */
+.mobile-prototype.is-locked-screen {
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  inset: 0 !important;
+  width: min(100%, 480px) !important;
+  max-width: 480px !important;
+  min-height: 100dvh;
+  margin: 0 auto !important;
+  transform: none !important;
+  display: block;
+  padding: 0;
+  background: var(--bg);
+}
+
+.mobile-prototype .security-pin-error-msg {
+  color: var(--bad, #c0483a);
+  font-size: 13px;
+  font-weight: 750;
+  margin-top: 10px;
+  min-height: 18px;
+}
+
+/* ───────────── Security & Privacy Settings Sheet ───────────── */
+.mobile-prototype .security-sheet-header {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  margin-bottom: 0;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  touch-action: none !important;
+}
+.mobile-prototype .security-sheet-header h3 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.mobile-prototype .security-sheet-back-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 2%, var(--card));
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.mobile-prototype .security-sheet-back-btn:active {
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+}
+.mobile-prototype .security-sheet-back-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.mobile-prototype .security-sheet-content {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 16px;
+}
+
+/* Row Action Buttons inside Inset Group */
+.mobile-prototype .security-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.mobile-prototype .security-sub-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 2.5%, var(--card));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+.mobile-prototype .security-sub-btn:active {
+  transform: scale(0.94);
+}
+.mobile-prototype .security-sub-btn.is-danger {
+  color: var(--bad, #ef4444);
+  border-color: color-mix(in srgb, var(--bad, #ef4444) 30%, var(--line));
+  background: color-mix(in srgb, var(--bad, #ef4444) 8%, var(--bg));
+}
+
+.mobile-prototype .security-badge-e2e {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.26);
+  color: #10b981;
+  font-size: 11.5px;
+  font-weight: 750;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.mobile-prototype .security-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+}
+
+.mobile-prototype .security-lock-now-btn {
+  width: 100%;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 2.5%, var(--card));
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 750;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+.mobile-prototype .security-lock-now-btn:active {
+  transform: scale(0.98);
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+}
+
+/* ───────────── Minimal Passcode Creation & Confirm Flow ───────────── */
+.mobile-prototype .security-flow-wrap {
+  padding: 14px 4px 18px;
+  text-align: center;
+}
+.mobile-prototype .security-flow-icon-wrap {
+  width: 48px;
+  height: 48px;
+  margin: 4px auto 14px;
+  border-radius: 16px;
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+  display: grid;
+  place-items: center;
+}
+.mobile-prototype .security-flow-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.mobile-prototype .security-flow-sub {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--mut);
+  line-height: 1.4;
+}
+
+/* Perfectly Centered & Aligned Passcode Capsule Input */
+.mobile-prototype .sec-pin-capsule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 220px;
+  height: 56px;
+  margin: 26px auto 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 3%, var(--card));
+  border: 1.5px solid var(--line);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background-color 160ms ease;
+}
+:root[data-theme="dark"] .mobile-prototype .sec-pin-capsule,
+.mobile-prototype[data-theme="dark"] .sec-pin-capsule {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.mobile-prototype .sec-pin-capsule:focus-within {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.mobile-prototype .sec-pin-capsule.is-error {
+  border-color: var(--bad, #ef4444) !important;
+  animation: sec-pin-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes sec-pin-shake {
+  15%,
+  85% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  30%,
+  70% {
+    transform: translate3d(6px, 0, 0);
+  }
+  45%,
+  55% {
+    transform: translate3d(-3px, 0, 0);
+  }
+}
+
+.mobile-prototype .sec-pin-hidden-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+  font-size: 16px;
+}
+
+.mobile-prototype .sec-pin-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 0 auto;
+  pointer-events: none;
+}
+
+.mobile-prototype .sec-pin-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ink) 26%, transparent);
+  background: transparent;
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+:root[data-theme="dark"] .mobile-prototype .sec-pin-dot,
+.mobile-prototype[data-theme="dark"] .sec-pin-dot {
+  border-color: rgba(255, 255, 255, 0.26);
+}
+.mobile-prototype .sec-pin-dot.is-filled {
+  background: var(--ink);
+  border-color: var(--ink);
+  transform: scale(1.12);
+}
+
+.mobile-prototype .security-pin-error-msg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--bad, #ef4444);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 6px auto 0;
+  min-height: 20px;
+}
+
+.mobile-prototype .security-flow-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+.mobile-prototype .security-flow-btn {
+  flex: 1;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease;
+}
+.mobile-prototype .security-flow-btn:active {
+  transform: scale(0.97);
+}
+.mobile-prototype .security-flow-btn.is-secondary {
+  background: transparent;
+  border: 1.5px solid var(--line);
+  color: var(--ink);
+}
+.mobile-prototype .security-flow-btn.is-secondary:active {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.mobile-prototype .security-flow-btn.is-primary {
+  background: var(--ink);
+  color: var(--bg);
+  border: 1.5px solid var(--ink);
+}
+.mobile-prototype .security-flow-btn.is-primary:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.mobile-prototype .hero-velocity-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 7px 14px 7px 12px;
+  min-height: 35px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--spend-velocity-bg, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--spend-velocity-border, rgba(255, 255, 255, 0.1));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.mobile-prototype .hero-velocity-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6.5px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--spend-velocity-ink, #ffffff);
+  min-width: 0;
+}
+.mobile-prototype .hero-velocity-badge.is-good {
+  background: transparent;
+  color: var(--spend-velocity-ink, #ffffff);
+}
+.mobile-prototype .hero-velocity-badge.is-over {
+  background: transparent;
+  color: var(--spend-velocity-ink, #ffffff);
+}
+.mobile-prototype .hero-velocity-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--spend-velocity-dot, #cff558);
+  box-shadow: 0 0 5px rgba(207, 245, 88, 0.55);
+  flex-shrink: 0;
+}
+.mobile-prototype .hero-velocity-badge.is-over .hero-velocity-dot {
+  background: #fb7185;
+  box-shadow: 0 0 5px rgba(251, 113, 133, 0.55);
+}
+.mobile-prototype .hero-velocity-metric {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  color: var(--spend-velocity-ink, #ffffff);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.mobile-prototype .hero-velocity-curr {
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-right: 1px;
+  opacity: 0.9;
+}
+.mobile-prototype .hero-velocity-unit {
+  font-size: 11px;
+  font-weight: 550;
+  opacity: 0.65;
+  margin-left: 1.5px;
+  letter-spacing: -0.01em;
+}
+.mobile-prototype .hero-velocity-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  opacity: 0.62;
+  margin-left: 3.5px;
+  line-height: 1;
+}
+.mobile-prototype .hero-velocity-badge.is-over .hero-velocity-label {
+  color: #fb7185;
+  opacity: 0.95;
+  font-weight: 600;
+}
+.mobile-prototype .hero-velocity-sub {
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: var(--spend-velocity-sub, rgba(255, 255, 255, 0.65));
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ───────────── Minimal Reset App PIN Modal ───────────── */
+.reset-pin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 23, 20, 0.52);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  animation: resetPinBackdropIn 160ms ease-out forwards;
+}
+
+.reset-pin-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  background: var(--card, #ffffff);
+  color: var(--ink, #17201c);
+  border-radius: 26px;
+  border: 1px solid var(--line, rgba(163, 169, 159, 0.28));
+  box-shadow:
+    0 20px 48px -8px rgba(0, 0, 0, 0.22),
+    0 2px 10px rgba(0, 0, 0, 0.05);
+  padding: 24px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-family:
+    "Manrope Variable",
+    "Manrope",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  animation: resetPinCardPop 220ms cubic-bezier(0.2, 0.9, 0.28, 1) forwards;
+  box-sizing: border-box;
+}
+
+.reset-pin-icon-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  display: grid;
+  place-items: center;
+  margin-bottom: 14px;
+}
+
+.reset-pin-icon-badge svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2.2 !important;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reset-pin-modal-title {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--ink, #17201c);
+  margin: 0 0 8px;
+  letter-spacing: -0.015em;
+}
+
+.reset-pin-modal-message {
+  margin: 0 0 22px;
+  font-size: 13.5px;
+  color: var(--muted, #5b665f);
+  line-height: 1.45;
+  max-width: 264px;
+}
+
+.reset-pin-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+.reset-pin-btn {
+  height: 46px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  font-family: inherit;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+  border: 0;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.reset-pin-btn:active {
+  transform: scale(0.96);
+}
+
+.reset-pin-btn.is-cancel {
+  background: var(--bg, #f4f3ee);
+  color: var(--ink, #17201c);
+  border: 1px solid var(--line, rgba(163, 169, 159, 0.32));
+}
+
+.reset-pin-btn.is-cancel:active {
+  background: var(--field, rgba(0, 0, 0, 0.05));
+}
+
+.reset-pin-btn.is-destructive {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.32);
+}
+
+.reset-pin-btn.is-destructive:active {
+  background: #b91c1c;
+}
+
+/* Dark mode overrides */
+[data-theme="dark"] .reset-pin-modal-backdrop,
+.mobile-prototype[data-theme="dark"] .reset-pin-modal-backdrop {
+  background: rgba(5, 10, 8, 0.72);
+}
+
+[data-theme="dark"] .reset-pin-modal-card,
+.mobile-prototype[data-theme="dark"] .reset-pin-modal-card {
+  background: #171d1a;
+  color: #f0f3f1;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .reset-pin-icon-badge,
+.mobile-prototype[data-theme="dark"] .reset-pin-icon-badge {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+
+[data-theme="dark"] .reset-pin-modal-title,
+.mobile-prototype[data-theme="dark"] .reset-pin-modal-title {
+  color: #f0f3f1;
+}
+
+[data-theme="dark"] .reset-pin-modal-message,
+.mobile-prototype[data-theme="dark"] .reset-pin-modal-message {
+  color: #aab4ae;
+}
+
+[data-theme="dark"] .reset-pin-btn.is-cancel,
+.mobile-prototype[data-theme="dark"] .reset-pin-btn.is-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f0f3f1;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="dark"] .reset-pin-btn.is-cancel:active,
+.mobile-prototype[data-theme="dark"] .reset-pin-btn.is-cancel:active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+@keyframes resetPinBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes resetPinCardPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reset-pin-modal-backdrop,
+  .reset-pin-modal-card {
+    animation: none;
+  }
+}
+
+/* ───────────── Native UX Upgrade 1: Redesigned Hero Currency Input (No Boxy Border) ───────────── */
+.mobile-prototype .amt.amt-hero-redesigned {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0 8px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--ink) 3.5%, var(--bg));
+  border: 1.5px solid color-mix(in srgb, var(--line) 85%, transparent);
+  cursor: text;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.mobile-prototype .amt.amt-hero-redesigned:focus-within {
+  background: color-mix(in srgb, var(--ink) 4.5%, var(--card));
+  border-color: color-mix(in srgb, var(--g) 42%, var(--line));
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+}
+
+.mobile-prototype .amt-hero-inner {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.mobile-prototype .amt.amt-hero-redesigned .amt-hero-currency {
+  font-size: 34px;
+  font-weight: 800;
+  color: var(--mut);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    color 160ms ease,
+    font-size 160ms ease;
+}
+
+.mobile-prototype .amt.amt-hero-redesigned.has-value .amt-hero-currency {
+  color: var(--ink);
+}
+
+.mobile-prototype .amt.amt-hero-redesigned input {
+  width: auto;
+  min-width: 1.15ch;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  font-size: 54px;
+  font-weight: 850;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-align: left;
+  color: var(--ink);
+  caret-color: var(--g);
+  font-variant-numeric: tabular-nums;
+  transition: font-size 160ms cubic-bezier(0.2, 0.9, 0.28, 1);
+}
+
+.mobile-prototype .amt.amt-hero-redesigned input:focus {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.mobile-prototype .amt.amt-hero-redesigned input::placeholder {
+  color: color-mix(in srgb, var(--mut) 46%, transparent);
+}
+
+.mobile-prototype .amt.amt-hero-redesigned.is-medium .amt-hero-currency {
+  font-size: 28px;
+}
+.mobile-prototype .amt.amt-hero-redesigned.is-medium input {
+  font-size: 44px;
+}
+
+.mobile-prototype .amt.amt-hero-redesigned.is-compact .amt-hero-currency {
+  font-size: 24px;
+}
+.mobile-prototype .amt.amt-hero-redesigned.is-compact input {
+  font-size: 36px;
+}
+
+.mobile-prototype .amt-hero-clear {
+  align-self: center;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--mut);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobile-prototype .amt-hero-clear:active {
+  transform: scale(0.9);
+}
+
+/* ───────────── Native UX Upgrade 2: Stacked Sheet 3D Depth Scaling (scale(0.94)), Detents & Blurred Sticky Header ───────────── */
+.mobile-prototype .prototype-header,
+.mobile-prototype .prototype-tabs-stage {
+  transition: transform 400ms cubic-bezier(0.32, 0.72, 0, 1);
+  transform-origin: center top;
+  backface-visibility: hidden;
+}
+
+.mobile-prototype[data-sheet-open="true"] .prototype-header,
+.mobile-prototype[data-sheet-open="true"] .prototype-tabs-stage {
+  will-change: transform;
+}
+
+.mobile-prototype[data-sheet-dragging="true"] .prototype-header,
+.mobile-prototype[data-sheet-dragging="true"] .prototype-tabs-stage {
+  transition: none;
+}
+
+.mobile-prototype[data-sheet-closing="true"] .prototype-header,
+.mobile-prototype[data-sheet-closing="true"] .prototype-tabs-stage {
+  transition: transform var(--sheet-exit-duration, 320ms)
+    var(--sheet-exit-ease, cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+.mobile-prototype[data-sheet-open="true"][data-sheet-entered="true"]:not([data-sheet-closing="true"])
+  .prototype-header,
+.mobile-prototype[data-sheet-open="true"][data-sheet-entered="true"]:not([data-sheet-closing="true"])
+  .prototype-tabs-stage {
+  transform: scale(calc(0.95 + var(--sheet-drag-progress, 0) * 0.05))
+    translate3d(0, calc(4px * (1 - var(--sheet-drag-progress, 0))), 0);
+}
+
+.mobile-prototype .sh.is-expanded-detent {
+  max-height: calc(var(--mobile-visible-height, 100dvh) - 8px);
+  min-height: min(92dvh, calc(var(--mobile-visible-height, 100dvh) - 8px));
+}

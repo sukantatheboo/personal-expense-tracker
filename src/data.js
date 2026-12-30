@@ -464,18 +464,33 @@ export function getCurrencySymbol(code = "BDT") {
   return symbols[upper] || `${upper} `;
 }
 
-export function formatAmountWithCurrency(amount, code = "BDT") {
+export function formatAmountWithCurrency(amount, code = "BDT", options = {}) {
   const num = Number(amount);
   const safe = Number.isFinite(num) ? num : 0;
   const upper = String(code || "BDT").trim().toUpperCase();
   const symbol = getCurrencySymbol(upper);
+  const maxFrac =
+    options.maximumFractionDigits !== undefined
+      ? options.maximumFractionDigits
+      : upper === "JPY"
+        ? 0
+        : 2;
+  const minFrac =
+    options.minimumFractionDigits !== undefined
+      ? Math.min(options.minimumFractionDigits, maxFrac)
+      : 0;
   const formatted = Math.abs(safe).toLocaleString(
     upper === "BDT" || upper === "INR" ? "en-IN" : "en-US",
     {
-      maximumFractionDigits: upper === "JPY" ? 0 : 2,
+      minimumFractionDigits: minFrac,
+      maximumFractionDigits: maxFrac,
     },
   );
   return safe < 0 ? `-${symbol}${formatted}` : `${symbol}${formatted}`;
+}
+
+export function formatMoney(amount, currency = "BDT", options = {}) {
+  return formatAmountWithCurrency(amount, currency, options);
 }
 
 export function isCreditCard(card) {

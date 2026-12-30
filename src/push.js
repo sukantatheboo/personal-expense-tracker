@@ -2,6 +2,7 @@ import {
   addDaysToDateString,
   clampDayOfMonth,
   cleanEnv,
+  formatAmountWithCurrency,
   localDate,
   nextOccurrenceDate,
 } from "./data.js";
@@ -246,7 +247,7 @@ export async function syncBackgroundSchedules(
   userId,
   schedules = [],
   reminderTime = "09:00",
-  { expenses = [] } = {},
+  { expenses = [], currency = "BDT" } = {},
 ) {
   const client = await getSupabase();
   if (!client) throw new Error("Background push has not been configured.");
@@ -473,7 +474,7 @@ export async function syncBackgroundSchedules(
   const weeklyStats = getWeeklySpendSummary(expenses, now);
   const weeklyDesc =
     weeklyStats.count > 0
-      ? `Weekly spend: ৳${weeklyStats.total.toLocaleString("en-IN")} (${weeklyStats.count} items)`
+      ? `Weekly spend: ${formatAmountWithCurrency(weeklyStats.total, currency)} (${weeklyStats.count} items)`
       : "Weekly spending summary";
 
   reminders.push({

@@ -100,104 +100,52 @@ import SpendLogin from "./components/SpendLogin.jsx";
 import SegmentedControl from "./components/SegmentedControl.jsx";
 import MonthEndBanner from "./components/MonthEndBanner.jsx";
 import { setChrome } from "./chrome.js";
+import {
+  detectMobilePlatform,
+  isAndroidPlatform,
+  isNativePlatform,
+} from "./mobile/platform.js";
+import {
+  activityTime,
+  ago,
+  amountFormatter,
+  bal,
+  capitalizeFirstLetter,
+  dayMonth,
+  fD,
+  fM,
+  formatMoney,
+  getAccountDisplay,
+  greetingFirstName,
+  isAdjustmentIncrease,
+  ld,
+  M,
+  money,
+  monthExp,
+  shift,
+  tot,
+} from "./mobile/formatters.js";
+import {
+  CAT,
+  CategorySuggestionValue,
+  DOCK_ICONS,
+  Icon,
+  ICONS,
+} from "./mobile/icons.jsx";
+import { CrossCurrencyTransferField } from "./mobile/CrossCurrencyTransferField.jsx";
+import {
+  BudgetInsightsSheet,
+  BudgetSheet,
+} from "./mobile/BudgetSheets.jsx";
+import { SettingsSheet } from "./mobile/SettingsSheet.jsx";
+import {
+  ConfirmationModal,
+  ResetPinModal,
+} from "./mobile/ConfirmationModals.jsx";
+import { ProfileSettingsPage } from "./mobile/ProfileSettingsPage.jsx";
+import { AppSettingsPage } from "./mobile/AppSettingsPage.jsx";
+import { SecuritySheet } from "./mobile/SecuritySheet.jsx";
 
-// Dynamic runtime platform detection (Capacitor native shell + mobile browser / DevTools emulation)
-function detectMobilePlatform() {
-  if (typeof window === "undefined") return "web";
-  try {
-    const capPlatform = window.Capacitor?.getPlatform?.();
-    if (capPlatform === "ios" || capPlatform === "android") return capPlatform;
-  } catch {}
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
-  const platformStr =
-    (typeof navigator !== "undefined" &&
-      (navigator.userAgentData?.platform || navigator.platform)) ||
-    "";
-  if (/android/i.test(ua) || /android/i.test(platformStr)) return "android";
-  if (
-    /iPhone|iPad|iPod/i.test(ua) ||
-    /iPhone|iPad|iPod/i.test(platformStr) ||
-    (/Mac/i.test(platformStr) &&
-      typeof navigator !== "undefined" &&
-      navigator.maxTouchPoints > 1)
-  ) {
-    return "ios";
-  }
-  return "web";
-}
-
-function isAndroidPlatform() {
-  if (typeof document !== "undefined") {
-    const attr = document.documentElement?.dataset?.platform;
-    if (attr === "android") return true;
-    if (attr === "ios") return false;
-  }
-  return detectMobilePlatform() === "android";
-}
-
-const cardMoneyFormatter = new Intl.NumberFormat("en-IN", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-function formatMoney(amount) {
-  const num = Number(amount);
-  if (!Number.isFinite(num)) return "৳0.00";
-  const abs = cardMoneyFormatter.format(Math.abs(num));
-  return num < 0 ? `-৳${abs}` : `৳${abs}`;
-}
-
-function isNativePlatform() {
-  return (
-    typeof window !== "undefined" &&
-    Boolean(window.Capacitor?.isNativePlatform?.())
-  );
-}
-
-/* ───────────── constants ───────────── */
-const CAT = {
-  Food: [foodSvg, "#f97316"],
-  Transport: [transportSvg, "#2563eb"],
-  Bills: [billsSvg, "#eab308"],
-  Home: [homeSvg, "#10b981"],
-  Shopping: [shoppingSvg, "#8b5cf6"],
-  Health: [healthSvg, "#dc2626"],
-  Entertainment: [entertainmentSvg, "#06b6d4"],
-  Education: [educationSvg, "#4f46e5"],
-  Loan: [loanSvg, "#0d9488"],
-  Savings: [savingsSvg, "#be185d"],
-  Other: [otherSvg, "#64748b"],
-};
-function isAdjustmentIncrease(item) {
-  return (
-    item?.dir === "up" ||
-    item?.dir === "increase" ||
-    item?.direction === "increase" ||
-    item?.direction === "up"
-  );
-}
-
-function getAccountDisplay(id, cards = [], deletedCards = null) {
-  const match = Array.isArray(cards) ? cards.find((c) => c.id === id) : null;
-  if (match) {
-    const prov = CARD_PROVIDERS.find(
-      (p) => p.id === (match.provider || match.id),
-    );
-    const resolvedName =
-      String(match.name || "").trim() ||
-      prov?.name ||
-      (match.type === "savings" || match.category === "savings"
-        ? "Savings"
-        : "Card");
-    return [resolvedName, match.color || "#2563a8"];
-  }
-  if (!id || id === "cash") return ["Cash", "#10b981"];
-  const tombstone = deletedCards?.[id];
-  if (tombstone?.name) {
-    return [`${tombstone.name} (Archived)`, tombstone.color || "#64748b"];
-  }
-  return [id || "Account", "#2563a8"];
-}
 const TABS = [
   ["home", "Home"],
   ["activity", "Activity"],
@@ -226,271 +174,6 @@ const SHEET_EXIT_MS = 320;
 const SHEET_REDUCED_EXIT_MS = 160;
 
 /* ───────────── icons ───────────── */
-const DOCK_ICONS = {
-  home: {
-    inactive: (
-      <path d="M4.6 9.85 11.02 4.5a1.55 1.55 0 0 1 1.96 0L19.4 9.85a1.65 1.65 0 0 1 .6 1.27v7.58a1.8 1.8 0 0 1-1.8 1.8h-3.4a.8.8 0 0 1-.8-.8v-4.2a1.5 1.5 0 0 0-1.5-1.5h-1a1.5 1.5 0 0 0-1.5 1.5v4.2a.8.8 0 0 1-.8.8H5.8A1.8 1.8 0 0 1 4 18.7v-7.58a1.65 1.65 0 0 1 .6-1.27Z" />
-    ),
-    active: (
-      <path
-        fill="currentColor"
-        stroke="none"
-        d="M10.78 3.63a1.9 1.9 0 0 1 2.44 0l6.6 5.5a2.1 2.1 0 0 1 .76 1.61v7.96a2.3 2.3 0 0 1-2.3 2.3h-3.18a1.1 1.1 0 0 1-1.1-1.1v-4.4a1.1 1.1 0 0 0-1.1-1.1h-1.8a1.1 1.1 0 0 0-1.1 1.1v4.4a1.1 1.1 0 0 1-1.1 1.1H5.72a2.3 2.3 0 0 1-2.3-2.3v-7.96c0-.62.28-1.21.76-1.61l6.6-5.5Z"
-      />
-    ),
-  },
-  activity: {
-    inactive: (
-      <>
-        <rect x="4.5" y="3.5" width="15" height="17" rx="3.2" />
-        <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5H13" />
-      </>
-    ),
-    active: (
-      <path
-        fill="currentColor"
-        fillRule="evenodd"
-        clipRule="evenodd"
-        stroke="none"
-        d="M7.6 3h8.8A3.6 3.6 0 0 1 20 6.6v10.8a3.6 3.6 0 0 1-3.6 3.6H7.6A3.6 3.6 0 0 1 4 17.4V6.6A3.6 3.6 0 0 1 7.6 3Zm.9 4.65a.85.85 0 0 0 0 1.7h7a.85.85 0 0 0 0-1.7h-7Zm0 3.5a.85.85 0 0 0 0 1.7h7a.85.85 0 0 0 0-1.7h-7Zm0 3.5a.85.85 0 0 0 0 1.7H13a.85.85 0 0 0 0-1.7H8.5Z"
-      />
-    ),
-  },
-  accounts: {
-    inactive: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="3" />
-        <path d="M3 9.5h18" />
-        <path d="M7 14.5h3.5" />
-      </>
-    ),
-    active: (
-      <>
-        <path
-          fill="currentColor"
-          stroke="none"
-          d="M6 4.5h12A3.5 3.5 0 0 1 21.5 8v.6h-19V8A3.5 3.5 0 0 1 6 4.5Z"
-        />
-        <path
-          fill="currentColor"
-          fillRule="evenodd"
-          clipRule="evenodd"
-          stroke="none"
-          d="M2.5 10.4h19V16a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 16v-5.6Zm4.5 3.35a.85.85 0 0 0 0 1.7h4a.85.85 0 0 0 0-1.7H7Z"
-        />
-      </>
-    ),
-  },
-  plans: {
-    inactive: (
-      <>
-        <path d="M11 4.06a8 8 0 1 0 8.94 8.94H12a1 1 0 0 1-1-1V4.06Z" />
-        <path d="M14 3.28A8.03 8.03 0 0 1 20.72 10H14.8a.8.8 0 0 1-.8-.8V3.28Z" />
-      </>
-    ),
-    active: (
-      <>
-        <path
-          fill="currentColor"
-          stroke="none"
-          d="M10.45 3.58a.85.85 0 0 1 .95.84v6.78c0 .22.18.4.4.4h6.78a.85.85 0 0 1 .84.95 8.5 8.5 0 1 1-8.97-8.97Z"
-        />
-        <path
-          fill="currentColor"
-          stroke="none"
-          d="M13.6 2.83a.8.8 0 0 1 .93-.79 8.53 8.53 0 0 1 6.43 6.43.8.8 0 0 1-.79.93h-5.37a1.2 1.2 0 0 1-1.2-1.2V2.83Z"
-        />
-      </>
-    ),
-  },
-};
-
-const ICONS = {
-  home: DOCK_ICONS.home.inactive,
-  activity: DOCK_ICONS.activity.inactive,
-  accounts: DOCK_ICONS.accounts.inactive,
-  plans: DOCK_ICONS.plans.inactive,
-  plus: <path d="M12 5v14M5 12h14" />,
-  x: <path d="m18 6-12 12M6 6l12 12" />,
-  l: <path d="m15 18-6-6 6-6" />,
-  r: <path d="m9 18 6-6-6-6" />,
-  s: (
-    <>
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
-    </>
-  ),
-  calendar: (
-    <>
-      <rect x="3" y="5" width="18" height="16" rx="2" />
-      <path d="M16 3v4M8 3v4M3 10h18" />
-    </>
-  ),
-  bell: (
-    <>
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
-    </>
-  ),
-  backup: (
-    <>
-      <path d="M12 3v12m-5-5 5 5 5-5" />
-      <path d="M4 19h16" />
-    </>
-  ),
-  restore: (
-    <>
-      <path d="M3 4v6h6" />
-      <path d="M4.8 14a8 8 0 1 0 1.4-7L3 10" />
-      <path d="M12 8v4l3 2" />
-    </>
-  ),
-  csv: (
-    <>
-      <path d="M6 3h8l4 4v14H6z" />
-      <path d="M14 3v5h4M9 12h6M9 16h6" />
-    </>
-  ),
-  insights: (
-    <>
-      <path d="M18 20V10" />
-      <path d="M12 20V4" />
-      <path d="M6 20v-6" />
-    </>
-  ),
-};
-const Icon = ({ n }) => <svg viewBox="0 0 24 24">{ICONS[n]}</svg>;
-
-function CategorySuggestionValue({ category, description }) {
-  const [, color] = CAT[category] || CAT.Other || ["", "#64748b"];
-  const dynamicColor = getCategoryColor(category, description) || color;
-  return (
-    <span className="category-suggestion-value" style={{ "--c": dynamicColor }}>
-      <CategorySymbol category={category} description={description} />
-      <span>{category}</span>
-    </span>
-  );
-}
-
-function greetingFirstName(profile) {
-  const firstName = profile?.hasName
-    ? String(profile.name || "")
-        .trim()
-        .split(/\s+/)[0]
-    : "";
-  if (!firstName) return "there";
-  const characters = Array.from(firstName);
-  characters[0] = characters[0].toLocaleUpperCase();
-  return characters.join("");
-}
-
-/* ───────────── helpers ───────────── */
-const ld = (d = new Date()) =>
-  d.getFullYear() +
-  "-" +
-  String(d.getMonth() + 1).padStart(2, "0") +
-  "-" +
-  String(d.getDate()).padStart(2, "0");
-const ago = (n) => ld(new Date(Date.now() - n * 864e5));
-const intAmountFormatter = new Intl.NumberFormat("en-IN", {
-  maximumFractionDigits: 0,
-});
-const decAmountFormatter = new Intl.NumberFormat("en-IN", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const amountFormatter = {
-  format(val) {
-    const num = Number(val) || 0;
-    const hasFraction = Math.round(Math.abs(num) * 100) % 100 !== 0;
-    return hasFraction
-      ? decAmountFormatter.format(num)
-      : intAmountFormatter.format(num);
-  },
-};
-const M = (n) => "৳" + amountFormatter.format(Number(n) || 0);
-const money = M;
-const shift = (m, o) => {
-  if (!m || typeof m !== "string" || !m.includes("-")) return ld().slice(0, 7);
-  const [y, mo] = m.split("-").map(Number);
-  return ld(new Date(y, mo - 1 + o, 1)).slice(0, 7);
-};
-const fM = (m) => {
-  if (!m || typeof m !== "string" || !m.includes("-")) return "";
-  const [y, mo] = m.split("-").map(Number);
-  return new Date(y, mo - 1, 1).toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-  });
-};
-const fD = (d) => {
-  if (!d || typeof d !== "string") return "";
-  const parts = d.split("-").map(Number);
-  if (parts.length < 3 || parts.some(isNaN)) return String(d);
-  const [y, m, x] = parts;
-  const dateObj = new Date(y, m - 1, x);
-  if (isNaN(dateObj.getTime())) return String(d);
-  return dateObj.toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-};
-const dayMonth = (d) => fD(d).split(" ").slice(1).join(" ");
-const capitalizeFirstLetter = (value) => {
-  const text = String(value || "").trim();
-  if (!text) return "";
-  const characters = Array.from(text);
-  characters[0] = characters[0].toLocaleUpperCase();
-  return characters.join("");
-};
-const activityTime = (item) => {
-  if (!item) return 0;
-  const parse = (value) => {
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string") {
-      const parsed = Date.parse(value);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    return 0;
-  };
-  return Math.max(parse(item.createdAt), parse(item.updatedAt));
-};
-
-const tot = (S, m) =>
-  (S?.exp || [])
-    .filter(
-      (e) =>
-        typeof e?.date === "string" && e.date.startsWith(m) && e.amt != null,
-    )
-    .reduce((a, e) => a + e.amt, 0);
-const monthExp = (S) =>
-  (S?.exp || [])
-    .filter((e) => typeof e?.date === "string" && e.date.startsWith(S?.m || ""))
-    .map((e, index) => ({ e, index }))
-    .sort((x, y) => {
-      const a = x.e;
-      const b = y.e;
-      return (
-        String(b.date || "").localeCompare(String(a.date || "")) ||
-        activityTime(b) - activityTime(a) ||
-        y.index - x.index ||
-        String(b.id || "").localeCompare(String(a.id || ""))
-      );
-    })
-    .map(({ e }) => e);
-function bal(S, id) {
-  if (!id) return 0;
-  const computed = computeAccountBalances(S?.cards, S?.start, S?.exp, S?.tx);
-  if (Object.hasOwn(computed.currentBalances, id)) {
-    return computed.currentBalances[id];
-  }
-  const cardObj = Array.isArray(S?.cards)
-    ? S.cards.find((c) => c.id === id)
-    : null;
-  const fallback = Number(S?.start?.[id] ?? cardObj?.initialBalance) || 0;
-  return Math.round(fallback * 100) / 100;
-}
 
 /* ───────────── small shared pieces ───────────── */
 const Seg = ({ value, options, onPick, ariaLabel, glass = true, className = "", compact = false }) => (
@@ -4195,6 +3878,7 @@ const Accounts = memo(function Accounts({
   onAddExpense,
   initialSelectedAccount,
   onActiveAccountChange,
+  profileName = "",
 }) {
   const rawCards = Array.isArray(S.cards) ? S.cards : [];
   const explicitCashCard = rawCards.find(
@@ -4579,6 +4263,7 @@ const Accounts = memo(function Accounts({
         onAddCardClick={onAddCardClick}
         onOpenCardDetails={(card) => card && onOpenCardOptions?.(card.id)}
         onDragOffsetChange={handleDeckDragOffset}
+        profileName={profileName}
         showDots={false}
       />
 
@@ -4589,7 +4274,9 @@ const Accounts = memo(function Accounts({
       >
         <QuickActionsRow
           activeDotIndex={resolvedActiveIndex}
-          dotCount={cards.length > 0 ? cards.length : 4}
+          dotCount={cards.length}
+          dotKeys={cards.map((c) => c.id)}
+          showDots={cards.length > 0}
           highlightSend={false} // Set to true for a solid brand "Send" button
           onAddMoney={() => handleQuickAction("income")}
           onSend={() => handleQuickAction("transfer")}
@@ -6714,7 +6401,9 @@ function AddSheet({
       rawAmtStr !== "" &&
       (parsedAmt === null || !Number.isFinite(parsedAmt) || parsedAmt <= 0)
     ) {
-      setAmtError("Enter an amount greater than ৳0, or leave blank.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(getAccountCurrency(f.acct, cards))}0, or leave blank.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -6740,7 +6429,9 @@ function AddSheet({
 
   const handleSaveTx = () => {
     if (!hasValidTxAmt) {
-      setAmtError("Enter an amount greater than ৳0.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(txFromCurrency)}0.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -6773,7 +6464,9 @@ function AddSheet({
       return;
     }
     if (!canSaveTx) {
-      setAmtError("Enter a valid amount greater than ৳0.");
+      setAmtError(
+        `Enter a valid amount greater than ${getCurrencySymbol(txFromCurrency)}0.`,
+      );
       triggerHaptic("warning");
       return;
     }
@@ -7372,65 +7065,6 @@ function getCardMaskedSubtitle(card) {
   return { dots: "••••", tail: (digits || "4821").padStart(4, "0") };
 }
 
-function CrossCurrencyTransferField({
-  fromCurrency,
-  toCurrency,
-  sendAmount,
-  value,
-  onChange,
-}) {
-  const receivedNum = parseAmount(value);
-  const hasValidRate =
-    Number.isFinite(sendAmount) &&
-    sendAmount > 0 &&
-    Number.isFinite(receivedNum) &&
-    receivedNum > 0;
-  const toSymbol = getCurrencySymbol(toCurrency);
-  const rateText = hasValidRate
-    ? `1 ${fromCurrency} = ${(receivedNum / sendAmount).toFixed(4)} ${toCurrency}`
-    : "";
-
-  return (
-    <div className="cross-currency-box">
-      <span className="lbl">Amount received ({toCurrency}) *</span>
-      <p className="hint" style={{ margin: "2px 0 8px", textAlign: "left" }}>
-        Cross-currency transfer ({fromCurrency} → {toCurrency}). Enter the exact{" "}
-        {toCurrency} amount credited to avoid a 1:1 error.
-      </p>
-      <input
-        name="receivedAmount"
-        type="text"
-        inputMode="decimal"
-        className="in"
-        aria-label={`Amount received in ${toCurrency}`}
-        placeholder={`${toSymbol}0.00`}
-        value={value}
-        onChange={(e) => {
-          let next = e.target.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
-          if (next.startsWith(".")) next = `0${next}`;
-          const firstDot = next.indexOf(".");
-          if (firstDot !== -1) {
-            next = `${next.slice(0, firstDot).slice(0, 9)}.${next
-              .slice(firstDot + 1)
-              .replace(/\./g, "")
-              .slice(0, 2)}`;
-          } else {
-            next = next.slice(0, 9);
-          }
-          onChange(next);
-        }}
-      />
-      {rateText && (
-        <small
-          className="hint"
-          style={{ display: "block", marginTop: 6, textAlign: "left" }}
-        >
-          Effective rate: {rateText}
-        </small>
-      )}
-    </div>
-  );
-}
 
 function TxAccountCardGrid({
   value,
@@ -7658,7 +7292,9 @@ function TxSheet({
 
   const handleSaveTx = () => {
     if (!hasValidAmt) {
-      setAmtError("Enter an amount greater than ৳0.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(txFromCurrency)}0.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -7691,7 +7327,9 @@ function TxSheet({
       return;
     }
     if (!canSave) {
-      setAmtError("Enter a valid amount greater than ৳0.");
+      setAmtError(
+        `Enter a valid amount greater than ${getCurrencySymbol(txFromCurrency)}0.`,
+      );
       triggerHaptic("warning");
       return;
     }
@@ -8118,7 +7756,9 @@ function AccountTxDetailSheet({
 
   const handleSaveAccountTx = () => {
     if (!hasValidAmt) {
-      setAmtError("Enter an amount greater than ৳0.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(txFromCurrency)}0.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -8141,7 +7781,9 @@ function AccountTxDetailSheet({
       return;
     }
     if (!canSave) {
-      setAmtError("Select a valid account and amount greater than ৳0.");
+      setAmtError(
+        `Select a valid account and amount greater than ${getCurrencySymbol(txFromCurrency)}0.`,
+      );
       triggerHaptic("warning");
       return;
     }
@@ -8542,7 +8184,9 @@ function DetailSheet({
 
   const handleSaveDetail = () => {
     if (hasExplicitInvalidAmt) {
-      setAmtError("Enter an amount greater than ৳0, or clear the field.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(getAccountCurrency(f.acct, cards))}0, or clear the field.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -8551,7 +8195,9 @@ function DetailSheet({
       isSavings &&
       (amtNum === null || !Number.isFinite(amtNum) || amtNum <= 0)
     ) {
-      setAmtError("Enter an amount greater than ৳0 for savings transfers.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(getAccountCurrency(f.acct, cards))}0 for savings transfers.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -8868,7 +8514,9 @@ function RecurringDetailSheet({
 
   const handleSaveRecurring = () => {
     if (!Number.isFinite(amtNum) || amtNum <= 0) {
-      setAmtError("Enter an amount greater than ৳0.");
+      setAmtError(
+        `Enter an amount greater than ${getCurrencySymbol(getAccountCurrency(f.acct, cards))}0.`,
+      );
       triggerHaptic("warning");
       amtInputRef.current?.focus({ preventScroll: true });
       return;
@@ -9099,601 +8747,7 @@ function RecurringDetailSheet({
   );
 }
 
-function BudgetSheet({ S, onSave, onClear, onClose }) {
-  const currentBudget = S?.bud?.[S.m] || "";
-  const [v, setV] = useState(currentBudget);
-  const [amtError, setAmtError] = useState("");
-  const amtInputRef = useRef(null);
 
-  const handleSaveBudget = () => {
-    const rawStr = String(v ?? "").trim();
-    if (!rawStr) {
-      if (currentBudget) {
-        onClear?.();
-        return;
-      }
-      setAmtError("Enter a monthly budget greater than ৳0.");
-      triggerHaptic("warning");
-      amtInputRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    const num = parseAmount(v);
-    if (num === null || !Number.isFinite(num) || num <= 0) {
-      setAmtError("Enter a monthly budget greater than ৳0.");
-      triggerHaptic("warning");
-      amtInputRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    setAmtError("");
-    onSave(num);
-  };
-
-  return (
-    <Sheet
-      onClose={onClose}
-      header={
-        <>
-          <h3 id="sheet-title">Monthly budget</h3>
-          <p className="hint" style={{ textAlign: "left" }}>
-            {fM(S?.m || "")}
-          </p>
-        </>
-      }
-      actionsClassName={currentBudget ? "is-paired" : ""}
-      actions={
-        <>
-          <button type="button" className="btn" onClick={handleSaveBudget}>
-            Save budget
-          </button>
-          {currentBudget ? (
-            <button type="button" className="btn del" onClick={onClear}>
-              Clear budget
-            </button>
-          ) : null}
-        </>
-      }
-    >
-      <HeroAmountField
-        value={v}
-        onChange={(val) => {
-          setV(val);
-          if (amtError) setAmtError("");
-        }}
-        inputRef={amtInputRef}
-        placeholder="20000"
-        enterKeyHint="done"
-        ariaLabel="Monthly budget amount in taka"
-        hasError={Boolean(amtError)}
-        errorMessage={amtError}
-        onEnter={handleSaveBudget}
-      />
-    </Sheet>
-  );
-}
-
-function BudgetInsightsSheet({ S, onEditBudget, onClose }) {
-  const todayStr = ld();
-  const monthKey = S?.m || todayStr.slice(0, 7);
-  const isCurrentMonth = monthKey === todayStr.slice(0, 7);
-  const round2 = (val) => Math.round((Number(val) || 0) * 100) / 100;
-
-  const monthItems = (S?.exp || []).filter(
-    (e) => typeof e?.date === "string" && e.date.startsWith(monthKey) && e.amt != null,
-  );
-  const nonSavingsItems = monthItems.filter((e) => e.cat !== "Savings");
-  const totalSpent = round2(
-    nonSavingsItems.reduce((sum, e) => sum + (Number(e.amt) || 0), 0),
-  );
-  const savedThisMonth = round2(
-    monthItems
-      .filter((e) => e.cat === "Savings")
-      .reduce((sum, e) => sum + (Number(e.amt) || 0), 0),
-  );
-  const budgetLimit = round2(S?.bud?.[monthKey] || 0);
-
-  const prevMonthKey = shift(monthKey, -1);
-  const prevSpent = round2(
-    (S?.exp || [])
-      .filter(
-        (e) =>
-          typeof e?.date === "string" &&
-          e.date.startsWith(prevMonthKey) &&
-          e.amt != null &&
-          e.cat !== "Savings",
-      )
-      .reduce((sum, e) => sum + (Number(e.amt) || 0), 0),
-  );
-  const prevDiff = round2(totalSpent - prevSpent);
-  const prevDiffPct = prevSpent > 0 ? Math.round((prevDiff / prevSpent) * 100) : null;
-
-  const [yearNum, monthNum] = monthKey.split("-").map(Number);
-  const daysInMonth = new Date(yearNum, monthNum, 0).getDate() || 30;
-  const currentDay = isCurrentMonth
-    ? Math.min(daysInMonth, Number(todayStr.split("-")[2]) || 1)
-    : daysInMonth;
-  const daysPassed = Math.max(1, currentDay);
-  const daysRemaining = Math.max(1, daysInMonth - currentDay + 1);
-
-  const dailyBurn = totalSpent / daysPassed;
-  const projectedTotal = isCurrentMonth
-    ? Math.round(dailyBurn * daysInMonth)
-    : Math.round(totalSpent);
-  const projectedDelta = budgetLimit > 0 ? round2(projectedTotal - budgetLimit) : 0;
-  const safeDailyAllowance =
-    budgetLimit > 0 && isCurrentMonth && budgetLimit > totalSpent
-      ? Math.round((budgetLimit - totalSpent) / daysRemaining)
-      : 0;
-
-  const byCat = {};
-  for (const item of nonSavingsItems) {
-    const cat = CAT[item.cat] ? item.cat : "Other";
-    byCat[cat] = round2((byCat[cat] || 0) + (Number(item.amt) || 0));
-  }
-  const topCategories = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
-
-  const activeBills = (S?.rec || []).filter(
-    (r) => !isRecurringPaused(r) && r.cat !== "Savings",
-  );
-  const recurringBillsMonthly = Math.round(
-    activeBills.reduce((sum, r) => sum + normalizeToMonthly(r.amt, r.iv), 0),
-  );
-
-  return (
-    <Sheet
-      onClose={onClose}
-      header={
-        <>
-          <h3 id="sheet-title">Budget insights</h3>
-          <p className="hint" style={{ textAlign: "left" }}>
-            {fM(monthKey)}
-          </p>
-        </>
-      }
-      actions={
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            triggerHaptic("selection");
-            onEditBudget?.();
-          }}
-        >
-          {budgetLimit > 0 ? "Edit budget" : "Set budget"}
-        </button>
-      }
-    >
-      <div className="budget-insights-grid">
-        <div className="budget-insights-tile">
-          <span className="budget-insights-label">
-            {isCurrentMonth ? "Projected month-end" : "Total spent"}
-          </span>
-          <strong className="budget-insights-value">
-            {M(projectedTotal)}
-          </strong>
-          <span
-            className={`budget-insights-note${
-              budgetLimit > 0
-                ? projectedDelta > 0
-                  ? " is-bad"
-                  : " is-good"
-                : ""
-            }`}
-          >
-            {budgetLimit > 0
-              ? projectedDelta > 0
-                ? `${M(projectedDelta)} over limit`
-                : projectedDelta < 0
-                  ? `${M(Math.abs(projectedDelta))} under limit`
-                  : "On limit"
-              : "No limit set"}
-          </span>
-        </div>
-
-        <div className="budget-insights-tile">
-          <span className="budget-insights-label">
-            {isCurrentMonth && budgetLimit > 0
-              ? "Safe daily pace"
-              : "Daily average"}
-          </span>
-          <strong className="budget-insights-value">
-            {isCurrentMonth && budgetLimit > 0
-              ? budgetLimit > totalSpent
-                ? `${M(safeDailyAllowance)}/day`
-                : "৳0/day"
-              : `${M(Math.round(dailyBurn))}/day`}
-          </strong>
-          <span className="budget-insights-note">
-            {isCurrentMonth && budgetLimit > 0
-              ? budgetLimit > totalSpent
-                ? `For ${daysRemaining} ${daysRemaining === 1 ? "day" : "days"} left`
-                : "Budget limit reached"
-              : `Across ${daysPassed} ${daysPassed === 1 ? "day" : "days"}`}
-          </span>
-        </div>
-
-        <div className="budget-insights-tile">
-          <span className="budget-insights-label">vs. Last month</span>
-          <strong className="budget-insights-value">
-            {prevSpent > 0
-              ? `${prevDiff > 0 ? "+" : prevDiff < 0 ? "−" : ""}${M(Math.abs(prevDiff))}`
-              : "—"}
-          </strong>
-          <span
-            className={`budget-insights-note${
-              prevSpent > 0
-                ? prevDiff > 0
-                  ? " is-bad"
-                  : prevDiff < 0
-                    ? " is-good"
-                    : ""
-                : ""
-            }`}
-          >
-            {prevSpent > 0
-              ? prevDiffPct === 0
-                ? "Same as last month"
-                : `${prevDiffPct > 0 ? "+" : ""}${prevDiffPct}% vs ${fM(prevMonthKey).split(" ")[0]}`
-              : "No prior month data"}
-          </span>
-        </div>
-
-        <div className="budget-insights-tile">
-          <span className="budget-insights-label">Recurring bills</span>
-          <strong className="budget-insights-value">
-            {M(recurringBillsMonthly)}/mo
-          </strong>
-          <span className="budget-insights-note">
-            {activeBills.length} active {activeBills.length === 1 ? "bill" : "bills"}
-            {savedThisMonth > 0 ? ` · ${M(savedThisMonth)} saved` : ""}
-          </span>
-        </div>
-      </div>
-
-      <div className="budget-insights-categories">
-        <div className="budget-insights-cat-header">
-          <span>Spending by category</span>
-          <small>
-            {topCategories.length}{" "}
-            {topCategories.length === 1 ? "category" : "categories"}
-          </small>
-        </div>
-        {topCategories.length > 0 ? (
-          <div className="budget-insights-cat-list">
-            {topCategories.slice(0, 6).map(([catName, catAmt]) => {
-              const pct = totalSpent > 0 ? Math.round((catAmt / totalSpent) * 100) : 0;
-              const catColor = CAT[catName]?.[1] || "#64748b";
-              return (
-                <div key={catName} className="budget-insights-cat-row">
-                  <div className="budget-insights-cat-top">
-                    <span className="budget-insights-cat-name">
-                      <i
-                        className="budget-insights-cat-icon"
-                        style={{ "--c": catColor }}
-                      >
-                        <CategorySymbol category={catName} />
-                      </i>
-                      <span>{catName}</span>
-                    </span>
-                    <span className="budget-insights-cat-meta">
-                      <small>{pct}%</small>
-                      <b>{M(catAmt)}</b>
-                    </span>
-                  </div>
-                  <div className="budget-insights-cat-track" aria-hidden="true">
-                    <div
-                      className="budget-insights-cat-fill"
-                      style={{
-                        width: `${Math.min(100, Math.max(4, pct))}%`,
-                        background: catColor,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="budget-insights-empty">
-            No spending recorded for {fM(monthKey)} yet.
-          </p>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
-function SettingsSheet({
-  S,
-  profile,
-  hapticsEnabled = true,
-  onToggleHaptics,
-  onTheme,
-  onAdvanced,
-  onProfileSettings,
-  onSecurity,
-  onClose,
-}) {
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.__spendCheckForUpdates?.();
-    }
-  }, []);
-  const themeMode =
-    S?.themeMode ||
-    (S?.theme === "auto" || S?.theme === "light" || S?.theme === "dark"
-      ? S.theme
-      : "auto");
-  const pinActive = hasAppPin();
-  const isConnected = Boolean(profile?.connected);
-  const isOffline = Boolean(isConnected && profile?.offline);
-
-  const handlePickTheme = (mode) => {
-    if (mode === themeMode) return;
-    triggerHaptic("selection");
-    onTheme?.(mode);
-  };
-
-  return (
-    <Sheet
-      onClose={onClose}
-      header={
-        <h3 id="sheet-title" className="mfs-settings-sheet-title">
-          Settings
-        </h3>
-      }
-    >
-      <div className="mfs-settings-sheet">
-        {/* Identity & Sync Card */}
-        <button
-          className="ri settings-profile-row mfs-settings-profile-card"
-          type="button"
-          aria-label="Open profile and sync settings"
-          onClick={() => {
-            triggerHaptic("selection");
-            onProfileSettings?.();
-          }}
-        >
-          <i
-            className={`ic mfs-profile-avatar${profile?.avatar ? " has-photo" : ""}`}
-            style={{ "--c": "var(--g)" }}
-          >
-            {profile?.avatar ? (
-              <img
-                src={profile.avatar}
-                alt=""
-                className="mfs-avatar-img"
-                draggable="false"
-              />
-            ) : (
-              profile?.initial || "S"
-            )}
-          </i>
-          <span className="nm">
-            <span className="mfs-profile-card-name-row">
-              <b>{profile?.name || "Local profile"}</b>
-              <span
-                className={`mfs-profile-status-pill${isConnected ? (isOffline ? " is-offline" : " is-synced") : ""}`}
-              >
-                <span className="mfs-profile-status-dot" aria-hidden="true" />
-                {isConnected ? (isOffline ? "Offline" : "Synced") : "Local"}
-              </span>
-            </span>
-            <small>{profile?.email || "Data stays on this device"}</small>
-          </span>
-          <span className="settings-chevron" aria-hidden="true">
-            <Icon n="r" />
-          </span>
-        </button>
-
-        {/* Section 1: Appearance & Haptics */}
-        <div className="mfs-settings-section">
-          <span className="mfs-settings-section-label">PREFERENCES</span>
-          <div className="mfs-settings-group">
-            <div className="mfs-settings-row is-appearance">
-              <div className="mfs-appearance-top">
-                <i className="ic mfs-row-icon" style={{ "--c": "#6366f1" }}>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="12" r="4" />
-                    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-                  </svg>
-                </i>
-                <span className="nm">
-                  <b>Appearance</b>
-                  <small>
-                    {themeMode === "auto"
-                      ? "Matches device theme"
-                      : themeMode === "dark"
-                        ? "Dark theme active"
-                        : "Light theme active"}
-                  </small>
-                </span>
-              </div>
-              <SegmentedControl
-                className="mfs-theme-seg-frosted"
-                role="radiogroup"
-                ariaLabel="Appearance theme"
-                value={themeMode}
-                glass={true}
-                compact={true}
-                onChange={(mode) => handlePickTheme(mode)}
-                options={[
-                  [
-                    "auto",
-                    <span className="seg-item-with-icon" key="auto">
-                      <svg
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 3v18" />
-                        <path
-                          d="M12 7a5 5 0 0 1 0 10"
-                          fill="currentColor"
-                          stroke="none"
-                        />
-                      </svg>
-                      <span>Auto</span>
-                    </span>,
-                  ],
-                  [
-                    "light",
-                    <span className="seg-item-with-icon" key="light">
-                      <svg
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <circle cx="12" cy="12" r="4.5" />
-                        <path d="M12 2.5v2.2M12 19.3v2.2M5.28 5.28l1.56 1.56M17.16 17.16l1.56 1.56M2.5 12h2.2M19.3 12h2.2M5.28 18.72l1.56-1.56M17.16 6.84l1.56-1.56" />
-                      </svg>
-                      <span>Light</span>
-                    </span>,
-                  ],
-                  [
-                    "dark",
-                    <span className="seg-item-with-icon" key="dark">
-                      <svg
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                      </svg>
-                      <span>Dark</span>
-                    </span>,
-                  ],
-                ]}
-              />
-            </div>
-
-            <button
-              className="ri mfs-settings-row"
-              type="button"
-              aria-pressed={hapticsEnabled}
-              onClick={() => onToggleHaptics?.()}
-            >
-              <i className="ic mfs-row-icon" style={{ "--c": "#0ea5e9" }}>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="7" y="4" width="10" height="16" rx="2.5" />
-                  <path d="M3.5 8.5c-1.2 2.1-1.2 4.9 0 7" />
-                  <path d="M20.5 8.5c1.2 2.1 1.2 4.9 0 7" />
-                </svg>
-              </i>
-              <span className="nm">
-                <b>Haptic feedback</b>
-                <small>Touch vibrations on iOS &amp; Android</small>
-              </span>
-              <span
-                className={"sw " + (hapticsEnabled ? "on" : "")}
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Section 2: App & Security */}
-        <div className="mfs-settings-section">
-          <span className="mfs-settings-section-label">APP &amp; SECURITY</span>
-          <div className="mfs-settings-group">
-            <button
-              className="ri mfs-settings-row"
-              type="button"
-              onClick={() => {
-                triggerHaptic("selection");
-                onAdvanced?.();
-              }}
-            >
-              <i className="ic mfs-row-icon" style={{ "--c": "#f59e0b" }}>
-                <Icon n="bell" />
-              </i>
-              <span className="nm">
-                <b>App settings</b>
-                <small>Reminders, backups &amp; updates</small>
-              </span>
-              <span className="settings-chevron" aria-hidden="true">
-                <Icon n="r" />
-              </span>
-            </button>
-
-            <button
-              className="ri mfs-settings-row"
-              type="button"
-              onClick={() => {
-                triggerHaptic("selection");
-                onSecurity?.();
-              }}
-            >
-              <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <rect x="9" y="11" width="6" height="5" rx="1" />
-                  <path d="M10.5 11V9.5a1.5 1.5 0 0 1 3 0V11" />
-                </svg>
-              </i>
-              <span className="nm">
-                <b>Security &amp; App Lock</b>
-                <small>
-                  {pinActive
-                    ? "Passcode active"
-                    : "Set PIN passcode & biometrics"}
-                </small>
-              </span>
-              <span className={`mfs-row-badge${pinActive ? " is-active" : ""}`}>
-                {pinActive ? "Active" : "Off"}
-              </span>
-              <span className="settings-chevron" aria-hidden="true">
-                <Icon n="r" />
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </Sheet>
-  );
-}
 
 const CARD_THEMES = [
   {
@@ -9763,7 +8817,9 @@ function AddCardSheet({
   cards = [],
   onOpenExistingCard,
   onToast,
-  userProfileName = "Cardholder",
+  userProfileName = "",
+  isConnected = false,
+  userEmail = "",
 }) {
   const [step, setStep] = useState("catalog"); // 'catalog' | 'customize' | 'success'
   const [searchQuery, setSearchQuery] = useState("");
@@ -10550,7 +9606,9 @@ function AddCardSheet({
               Your card has been added successfully
             </h3>
             <p className="add-card-success-desc">
-              We will notify you about your activities via email
+              {isConnected && userEmail
+                ? "We will notify you about your activities via email"
+                : "Saved privately on this device. Sign in anytime to sync across devices."}
             </p>
 
             <button
@@ -10567,157 +9625,6 @@ function AddCardSheet({
   );
 }
 
-function ConfirmationModal({
-  isOpen,
-  title = "Are you sure?",
-  message = "This action cannot be undone.",
-  confirmLabel = "Delete",
-  cancelLabel = "Cancel",
-  isDestructive = true,
-  onConfirm,
-  onCancel,
-}) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel?.();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onCancel]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div
-      className="confirm-modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel?.();
-      }}
-    >
-      <div
-        className="confirm-modal-box"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-modal-title"
-      >
-        <div className="confirm-modal-icon-badge">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            <line x1="10" y1="11" x2="10" y2="17" />
-            <line x1="14" y1="11" x2="14" y2="17" />
-          </svg>
-        </div>
-
-        <h3 id="confirm-modal-title" className="confirm-modal-title">
-          {title}
-        </h3>
-        <p className="confirm-modal-message">{message}</p>
-
-        <div className="confirm-modal-actions">
-          <button
-            type="button"
-            className="confirm-modal-btn is-cancel"
-            onClick={onCancel}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`confirm-modal-btn ${isDestructive ? "is-destructive" : "is-primary"}`}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-function ResetPinModal({ isOpen, onConfirm, onCancel }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onCancel?.();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onCancel]);
-
-  if (!isOpen) return null;
-
-  return (
-    <div
-      className="reset-pin-modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel?.();
-      }}
-    >
-      <div
-        className="reset-pin-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reset-pin-modal-title"
-      >
-        <div className="reset-pin-icon-badge">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            <circle cx="12" cy="10" r="2.5" />
-            <path d="M12 12.5V16" />
-          </svg>
-        </div>
-
-        <h3 id="reset-pin-modal-title" className="reset-pin-modal-title">
-          Reset App PIN?
-        </h3>
-        <p className="reset-pin-modal-message">
-          This will remove your passcode and clear local data. Synced cloud data
-          remains safe.
-        </p>
-
-        <div className="reset-pin-modal-actions">
-          <button
-            type="button"
-            className="reset-pin-btn is-cancel"
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="reset-pin-btn is-destructive"
-            onClick={onConfirm}
-          >
-            Reset PIN
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function CardOptionsSheet({
   initialCardId,
@@ -10734,10 +9641,12 @@ function CardOptionsSheet({
   onMoveCardToFront,
   onSelectCard,
   onToast,
+  profileName = "",
 }) {
   const [selectedId, setSelectedId] = useState(
     () => initialCardId || cards[0]?.id || "",
   );
+  const lastInitialCardIdRef = useRef(initialCardId);
 
   useEffect(() => {
     if (cards.length === 0) return;
@@ -10747,10 +9656,15 @@ function CardOptionsSheet({
   }, [cards, selectedId]);
 
   useEffect(() => {
-    if (initialCardId && cards.some((c) => c.id === initialCardId)) {
-      setSelectedId(initialCardId);
+    if (initialCardId && initialCardId !== lastInitialCardIdRef.current) {
+      lastInitialCardIdRef.current = initialCardId;
+      if (cards.some((c) => c.id === initialCardId)) {
+        setSelectedId(initialCardId);
+      }
     }
-  }, [initialCardId, cards]);
+    // Only sync when the caller passes a new initialCardId (never jump back when cards array updates on Set as Primary / Lock / Edit)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCardId]);
 
   const selectedCard =
     cards.find((c) => c.id === selectedId) || cards[0] || null;
@@ -10779,6 +9693,15 @@ function CardOptionsSheet({
     selectedCard?.provider === "cash";
 
   const isCard = !isMfs && !isSavings && !isCash;
+  const rawCardDigits = String(selectedCard?.number || "").replace(/\D/g, "");
+  const canRevealDetails = Boolean(
+    (isMfs && rawCardDigits.length >= 10) ||
+      (isSavings &&
+        (String(selectedCard?.number || "").startsWith("SAV-") ||
+          String(selectedCard?.number || "").startsWith("VAULT-") ||
+          String(selectedCard?.number || "").startsWith("DPS-"))) ||
+      (isCard && rawCardDigits.length >= 13),
+  );
   const isGoldMc =
     selectedCard?.provider === "gold_mc" ||
     /^gold\s+master\s*card$/i.test(String(selectedCard?.name || "").trim());
@@ -11069,6 +9992,7 @@ function CardOptionsSheet({
                     onClick={() => {
                       triggerHaptic("selection");
                       setSelectedId(c.id);
+                      setShowSecrets(false);
                       onSelectCard?.(c.id);
                     }}
                   >
@@ -11109,7 +10033,8 @@ function CardOptionsSheet({
                 isActive={true}
                 interactive={false}
                 showBalance={true}
-                showFullDetails={showSecrets}
+                showFullDetails={canRevealDetails && showSecrets}
+                profileName={profileName}
               />
             </div>
           )}
@@ -11119,40 +10044,42 @@ function CardOptionsSheet({
             <div className="card-options-quick-row">
               {!isCash && (
                 <>
-                  <button
-                    type="button"
-                    className={`card-options-bar-btn ${showSecrets ? "is-active" : ""}`}
-                    onClick={() => {
-                      triggerHaptic("selection");
-                      setShowSecrets((prev) => !prev);
-                    }}
-                    aria-label={
-                      showSecrets ? "Hide card details" : "Show card details"
-                    }
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
+                  {canRevealDetails && (
+                    <button
+                      type="button"
+                      className={`card-options-bar-btn ${showSecrets ? "is-active" : ""}`}
+                      onClick={() => {
+                        triggerHaptic("selection");
+                        setShowSecrets((prev) => !prev);
+                      }}
+                      aria-label={
+                        showSecrets ? "Hide card details" : "Show card details"
+                      }
                     >
-                      {showSecrets ? (
-                        <>
-                          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                          <line x1="1" y1="1" x2="23" y2="23" />
-                        </>
-                      ) : (
-                        <>
-                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                          <circle cx="12" cy="12" r="3" />
-                        </>
-                      )}
-                    </svg>
-                    <span>{showSecrets ? "Hide" : "Details"}</span>
-                  </button>
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        {showSecrets ? (
+                          <>
+                            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                            <line x1="1" y1="1" x2="23" y2="23" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </>
+                        )}
+                      </svg>
+                      <span>{showSecrets ? "Hide" : "Details"}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -11844,7 +10771,10 @@ function CardOptionsSheet({
                     balances[selectedCard?.id] || 0,
                     formData.currency,
                   )
-                : formatMoney(balances[selectedCard?.id] || 0)}
+                : formatMoney(
+                    balances[selectedCard?.id] || 0,
+                    getAccountCurrency(selectedCard?.id, cards),
+                  )}
             </b>
           </div>
           <button
@@ -11898,1901 +10828,7 @@ function CardOptionsSheet({
   );
 }
 
-function compressAvatarImage(file) {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type?.startsWith("image/")) {
-      reject(new Error("Choose a valid image file."));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Could not read image file."));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Could not decode image."));
-      img.onload = () => {
-        try {
-          const size = 192;
-          const canvas = document.createElement("canvas");
-          canvas.width = size;
-          canvas.height = size;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            reject(new Error("Canvas unavailable."));
-            return;
-          }
-          const minSide = Math.min(img.width, img.height);
-          const sx = Math.max(0, (img.width - minSide) / 2);
-          const sy = Math.max(0, (img.height - minSide) / 2);
-          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-          let dataUrl = canvas.toDataURL("image/webp", 0.84);
-          if (!dataUrl.startsWith("data:image/webp")) {
-            dataUrl = canvas.toDataURL("image/jpeg", 0.84);
-          }
-          resolve(dataUrl);
-        } catch (err) {
-          reject(err);
-        }
-      };
-      img.src = String(reader.result || "");
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
-function ProfileSettingsPage({
-  S,
-  profile,
-  cloudSyncEnabled,
-  cloudSyncReady,
-  normalizedAccountSync,
-  cloudRealtimeStatus,
-  cloudSyncActivity,
-  accountStatus,
-  profileStatus,
-  authBusy,
-  onEditProfile,
-  onAvatarChange,
-  onManageCards,
-  onSignIn,
-  onSignOut,
-  onResumeSync,
-}) {
-  const fileInputRef = useRef(null);
-  const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoError, setPhotoError] = useState("");
-
-  const isOffline =
-    Boolean(profile?.offline) ||
-    cloudSyncActivity === "offline" ||
-    cloudRealtimeStatus === "offline";
-  const hasSyncError = cloudSyncActivity === "error";
-  const needsSyncSetup = cloudSyncReady && !normalizedAccountSync;
-  const isSyncing =
-    profile?.connected &&
-    cloudSyncEnabled &&
-    !isOffline &&
-    !hasSyncError &&
-    (cloudSyncActivity === "syncing" || !cloudSyncReady);
-  const isLive =
-    profile?.connected &&
-    cloudSyncEnabled &&
-    cloudSyncReady &&
-    normalizedAccountSync &&
-    cloudRealtimeStatus === "live" &&
-    !isOffline &&
-    !hasSyncError &&
-    cloudSyncActivity !== "syncing";
-
-  const syncLabel = (() => {
-    if (!profile?.connected) return "Local only";
-    if (!cloudSyncEnabled) return "Sync paused";
-    if (isOffline) return "Offline";
-    if (hasSyncError) return "Sync issue";
-    if (needsSyncSetup) return "Setup required";
-    if (isSyncing) return "Syncing…";
-    if (isLive) return "Live sync";
-    if (cloudRealtimeStatus === "reconnecting") return "Reconnecting…";
-    return "Cloud sync on";
-  })();
-
-  const cards = Array.isArray(S?.cards) ? S.cards : [];
-  const primaryCard = cards.find((c) => c.isPrimary) || cards[0] || null;
-
-  const handlePickPhotoClick = () => {
-    triggerHaptic("selection");
-    setPhotoError("");
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (event) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    if (!file) return;
-    setPhotoBusy(true);
-    setPhotoError("");
-    try {
-      const dataUrl = await compressAvatarImage(file);
-      await onAvatarChange?.(dataUrl);
-      triggerHaptic("success");
-    } catch (err) {
-      triggerHaptic("warning");
-      setPhotoError(err?.message || "Could not process this photo.");
-    } finally {
-      setPhotoBusy(false);
-    }
-  };
-
-  const handleRemovePhoto = async () => {
-    triggerHaptic("delete");
-    setPhotoError("");
-    await onAvatarChange?.("");
-  };
-
-  return (
-    <div className="mfs-profile-page">
-      <input
-        name="profilePhotoFile"
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        aria-label="Upload profile photo"
-        hidden
-        onChange={handleFileChange}
-      />
-
-      {/* Hero Identity Card */}
-      <section className="card mfs-profile-hero-card">
-        <div className="mfs-profile-hero-top">
-          <div className="mfs-profile-hero-avatar-wrap">
-            <button
-              type="button"
-              className={`mfs-profile-hero-avatar${profile?.avatar ? " has-photo" : ""}`}
-              onClick={handlePickPhotoClick}
-              disabled={photoBusy}
-              aria-label="Change profile picture"
-            >
-              {profile?.avatar ? (
-                <img
-                  src={profile.avatar}
-                  alt=""
-                  className="mfs-avatar-img"
-                  draggable="false"
-                />
-              ) : (
-                <span>{profile?.initial || "S"}</span>
-              )}
-            </button>
-            <button
-              type="button"
-              className="mfs-profile-camera-badge"
-              onClick={handlePickPhotoClick}
-              disabled={photoBusy}
-              aria-label="Upload profile photo"
-              title="Upload profile photo"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                <circle cx="12" cy="13" r="4" />
-              </svg>
-            </button>
-          </div>
-
-          <div className="mfs-profile-hero-meta">
-            <div className="mfs-profile-hero-name-row">
-              <h2 className="mfs-profile-hero-name">
-                {profile?.name || "Local profile"}
-              </h2>
-              <span
-                className={`mfs-profile-status-pill${profile?.connected ? (isOffline ? " is-offline" : " is-synced") : ""}`}
-              >
-                <span className="mfs-profile-status-dot" aria-hidden="true" />
-                {profile?.connected
-                  ? isOffline
-                    ? "Offline"
-                    : "Synced"
-                  : "Local"}
-              </span>
-            </div>
-            <p className="mfs-profile-hero-sub">
-              {photoBusy
-                ? "Optimizing profile photo…"
-                : profile?.email ||
-                  "Tap avatar to add a photo · Sign in to sync across devices"}
-            </p>
-            {profile?.avatar && (
-              <div className="mfs-profile-hero-photo-actions">
-                <button
-                  type="button"
-                  className="mfs-profile-remove-photo-btn"
-                  disabled={photoBusy}
-                  onClick={handleRemovePhoto}
-                >
-                  Remove photo
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Personal Details Section */}
-      <section className="card app-settings-card mfs-card-list">
-        <h2>Personal details</h2>
-        <div className="mfs-card-rows">
-          <button
-            className="ri settings-action mfs-list-row"
-            type="button"
-            onClick={() => {
-              triggerHaptic("selection");
-              onEditProfile?.();
-            }}
-          >
-            <i className="ic mfs-row-icon" style={{ "--c": "#6366f1" }}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Display name</b>
-              <small>
-                {profile?.hasName
-                  ? profile.name
-                  : "Set your name for greetings & cards"}
-              </small>
-            </span>
-            <span className="mfs-status-pill">Edit</span>
-          </button>
-
-          <button
-            className="ri settings-action mfs-list-row"
-            type="button"
-            onClick={() => {
-              triggerHaptic("selection");
-              onManageCards?.();
-            }}
-          >
-            <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="2" y="5" width="20" height="14" rx="3" />
-                <line x1="2" y1="10" x2="22" y2="10" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Primary payment</b>
-              <small>
-                {primaryCard
-                  ? `${primaryCard.name}${primaryCard.last4 ? ` •••• ${primaryCard.last4}` : ""}`
-                  : "Cash wallet (default)"}
-              </small>
-            </span>
-            <span className="settings-chevron" aria-hidden="true">
-              <Icon n="r" />
-            </span>
-          </button>
-        </div>
-        {(photoError || profileStatus) && (
-          <p
-            className="settings-status mfs-card-footnote"
-            role="status"
-            aria-live="polite"
-          >
-            {photoError || profileStatus}
-          </p>
-        )}
-      </section>
-
-      {/* Cloud & Account Sync Section */}
-      <section className="card app-settings-card mfs-card-list">
-        <h2>Cloud &amp; account sync</h2>
-        <div className="mfs-card-rows">
-          <div className="ri mfs-list-row">
-            <i
-              className="ic mfs-row-icon"
-              style={{ "--c": profile?.connected ? "#10b981" : "#64748b" }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Cloud backup &amp; sync</b>
-              <small>
-                {profile?.connected
-                  ? S?.outboxPending
-                    ? "Offline outbox queued · Auto-flushes on reconnect"
-                    : isOffline
-                      ? "Offline · Changes saved locally until reconnected"
-                      : "Expenses, cards, budgets & profile photo"
-                  : "Sign in to back up & sync across devices"}
-              </small>
-            </span>
-            <div
-              className={`profile-sync-status mfs-sync-badge${isLive ? " is-live" : ""}${
-                isSyncing ? " is-syncing" : ""
-              }${hasSyncError ? " has-error" : ""}${isOffline ? " is-offline" : ""}${
-                needsSyncSetup ? " is-setup-needed" : ""
-              }`}
-              data-sync-state={
-                isLive ? "live" : isSyncing ? "syncing" : cloudRealtimeStatus
-              }
-              role="status"
-              aria-live="polite"
-            >
-              <span className="profile-sync-indicator" aria-hidden="true" />
-              <span className="profile-sync-copy">{syncLabel}</span>
-            </div>
-          </div>
-
-          <div className="ri mfs-list-row">
-            <i
-              className="ic mfs-row-icon"
-              style={{
-                "--c":
-                  S?.reconciliation?.isBalanced !== false
-                    ? "#10b981"
-                    : "#f59e0b",
-              }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Ledger reconciliation</b>
-              <small>
-                {S?.reconciliation?.isBalanced !== false
-                  ? S?.reconciliation?.hasMixedCurrencies &&
-                    S?.reconciliation?.currencyTotals
-                    ? Object.entries(S.reconciliation.currencyTotals)
-                        .map(([code, vals]) =>
-                          formatAmountWithCurrency(
-                            vals.currentBalance || 0,
-                            code,
-                          ),
-                        )
-                        .join(" · ")
-                    : `Opening + Credits − Debits = ${money(S?.reconciliation?.totalCurrentBalance || 0)}`
-                  : `${S?.reconciliation?.discrepancyCount || 1} account discrepancy detected`}
-              </small>
-            </span>
-            <span
-              className={`settings-inline-action mfs-status-pill${S?.reconciliation?.isBalanced !== false ? " is-active" : ""}`}
-            >
-              {S?.reconciliation?.isBalanced !== false && (
-                <span className="mfs-status-pill-dot" aria-hidden="true" />
-              )}
-              {S?.reconciliation?.isBalanced !== false ? "Verified" : "Check"}
-            </span>
-          </div>
-        </div>
-
-        {accountStatus && (
-          <p
-            className="settings-status mfs-card-footnote"
-            role="status"
-            aria-live="polite"
-          >
-            {accountStatus}
-          </p>
-        )}
-
-        <div className="mfs-profile-sync-actions">
-          {profile?.connected && (!cloudSyncEnabled || hasSyncError) && (
-            <button
-              className="btn settings-account-action"
-              type="button"
-              disabled={authBusy}
-              onClick={onResumeSync}
-            >
-              {hasSyncError ? "Retry sync" : "Resume sync"}
-            </button>
-          )}
-          <button
-            className={`btn settings-account-action${profile?.connected ? " is-signout-btn" : ""}`}
-            type="button"
-            disabled={authBusy}
-            onClick={profile?.connected ? onSignOut : onSignIn}
-          >
-            {profile?.connected
-              ? authBusy
-                ? "Signing out…"
-                : "Sign out of account"
-              : "Sign in to sync"}
-          </button>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function AppSettingsPage({
-  S,
-  profile,
-  pushBackendConfigured,
-  notificationPermission,
-  notificationStatus,
-  backgroundPushEnabled,
-  builtinNotificationsEnabled = true,
-  onReminder,
-  onToggleNotifications,
-  onTestNotification,
-  onBackupDownload,
-  onEncryptedBackupDownload,
-  onExpensesCsv,
-  onBackupRestore,
-  backupStatus,
-  backupCheckpoints = [],
-  checkpointsLoading = false,
-  checkpointBusyId = "",
-  onCreateCheckpoint,
-  onRestoreCheckpoint,
-  onRefreshCheckpoints,
-  sqlHealth = null,
-  sqlHealthChecking = false,
-  onVerifySqlAndSync,
-  updateAvailable = false,
-  updateInfo = null,
-  checkingForUpdate = false,
-  updateCheckStatus = "",
-  onCheckForUpdates,
-  onOpenUpdateModal,
-  onToast,
-}) {
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.__spendCheckForUpdates?.();
-    }
-  }, []);
-  const [canInstallAndroidApp, setCanInstallAndroidApp] = useState(
-    () => isAndroidPlatform() && Boolean(window.__spendCanInstallWebApk?.()),
-  );
-  const [installingAndroidApp, setInstallingAndroidApp] = useState(false);
-  useEffect(() => {
-    if (!isAndroidPlatform() || typeof window === "undefined") return undefined;
-    const syncInstallState = () => {
-      setCanInstallAndroidApp(Boolean(window.__spendCanInstallWebApk?.()));
-    };
-    syncInstallState();
-    window.addEventListener("spend:install-available", syncInstallState);
-    window.addEventListener("spend:app-installed", syncInstallState);
-    return () => {
-      window.removeEventListener("spend:install-available", syncInstallState);
-      window.removeEventListener("spend:app-installed", syncInstallState);
-    };
-  }, []);
-  const [reconcileExpanded, setReconcileExpanded] = useState(false);
-  const [checkpointsExpanded, setCheckpointsExpanded] = useState(false);
-  const [statusTarget, setStatusTarget] = useState("data");
-  const reconciliation = S?.reconciliation || {
-    isBalanced: true,
-    accountCount: 0,
-    discrepancyCount: 0,
-    totalOpening: 0,
-    totalCredits: 0,
-    totalDebits: 0,
-    totalExpectedBalance: 0,
-    totalCurrentBalance: 0,
-    accounts: {},
-  };
-  const reconcileAccounts = Object.values(reconciliation.accounts || {});
-  const currentVersion =
-    typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "2.0.0";
-  const notificationUnavailable = notificationPermission === "unsupported";
-  const notificationBlocked = notificationPermission === "denied";
-  const isNative = isNativePlatform();
-  const needsSignInForPush = Boolean(
-    !isNative && pushBackendConfigured && !profile?.connected,
-  );
-  const isNotificationsActive = isNative
-    ? notificationPermission === "granted" && builtinNotificationsEnabled
-    : pushBackendConfigured
-      ? Boolean(
-          profile?.connected &&
-            backgroundPushEnabled &&
-            builtinNotificationsEnabled,
-        )
-      : notificationPermission === "granted" && builtinNotificationsEnabled;
-
-  const notificationLabel = notificationUnavailable
-    ? "Unavailable on this device"
-    : notificationBlocked
-      ? "Blocked in device settings"
-      : needsSignInForPush
-        ? "Sign in required for closed-app web alerts"
-        : isNotificationsActive
-          ? "Active for daily, bill & summary alerts"
-          : notificationPermission === "granted" && !builtinNotificationsEnabled
-            ? "Paused — tap to turn on alerts"
-            : "Off — tap to enable daily & bill alerts";
-
-  return (
-    <div className="mfs-app-settings-page">
-      <section className="card app-settings-card mfs-card-list">
-        <h2>Reminders</h2>
-        <div className="mfs-card-rows">
-          <div className="ri mfs-list-row settings-time-row">
-            <i className="ic mfs-row-icon" style={{ "--c": "#f59e0b" }}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7.5 12 12 15 13.8" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Daily reminder</b>
-              <small>Daily, bill &amp; summary alerts</small>
-            </span>
-            <div className="mfs-time-pill-wrap">
-              <input
-                name="dailyReminderTime"
-                className="in settings-time-input mfs-time-pill"
-                type="time"
-                aria-label="Daily reminder time"
-                value={S.rt}
-                onChange={(event) => onReminder(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <button
-            className="ri settings-action mfs-list-row"
-            type="button"
-            role="switch"
-            aria-checked={isNotificationsActive}
-            disabled={notificationBlocked || notificationUnavailable}
-            onClick={() => {
-              triggerHaptic("selection");
-              onToggleNotifications?.();
-            }}
-          >
-            <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-              <Icon n="bell" />
-            </i>
-            <span className="nm">
-              <b>Built-in notifications</b>
-              <small>{notificationLabel}</small>
-            </span>
-            <span
-              className={"sw " + (isNotificationsActive ? "on" : "")}
-              aria-hidden="true"
-            />
-          </button>
-
-          {onTestNotification && (
-            <button
-              className="ri settings-action mfs-list-row"
-              type="button"
-              onClick={() => {
-                triggerHaptic("light");
-                onTestNotification();
-              }}
-            >
-              <i className="ic mfs-row-icon" style={{ "--c": "#3b82f6" }}>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M22 2 11 13" />
-                  <path d="m22 2-7 20-4-9-9-4 20-7z" />
-                </svg>
-              </i>
-              <span className="nm">
-                <b>Send test notification</b>
-                <small>Preview banner &amp; alert tone</small>
-              </span>
-              <span className="settings-chevron" aria-hidden="true">
-                <Icon n="r" />
-              </span>
-            </button>
-          )}
-        </div>
-        <p
-          className="settings-note mfs-card-footnote"
-          role="status"
-          aria-live="polite"
-        >
-          {notificationStatus ||
-            (!isNative && pushBackendConfigured && !profile?.connected
-              ? "Sign in to enable closed-app background reminders."
-              : "Sends closed-app reminders for daily tracking, upcoming & due bills, weekly summaries, and monthly overviews.")}
-        </p>
-      </section>
-
-      <section className="card app-settings-card app-settings-data-card mfs-card-list">
-        <h2>Data &amp; backups</h2>
-        <div className="mfs-card-rows">
-          <button
-            className="ri settings-action app-settings-minimal-item mfs-list-row"
-            type="button"
-            onClick={() => {
-              triggerHaptic("light");
-              setStatusTarget("data");
-              onBackupDownload?.();
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{ "--c": "#5b73d9" }}
-            >
-              <Icon n="backup" />
-            </i>
-            <span className="nm">
-              <b>Export JSON backup</b>
-              <small>Unencrypted full data file</small>
-            </span>
-            <span className="settings-chevron" aria-hidden="true">
-              <Icon n="r" />
-            </span>
-          </button>
-
-          <button
-            className="ri settings-action app-settings-minimal-item mfs-list-row"
-            type="button"
-            onClick={() => {
-              triggerHaptic("light");
-              setStatusTarget("data");
-              onEncryptedBackupDownload?.();
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{ "--c": "#10b981" }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="17"
-                height="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Export encrypted backup</b>
-              <small>Password-protected AES-256 file</small>
-            </span>
-            <span className="settings-chevron" aria-hidden="true">
-              <Icon n="r" />
-            </span>
-          </button>
-
-          <button
-            className="ri settings-action app-settings-minimal-item mfs-list-row"
-            type="button"
-            onClick={() => {
-              triggerHaptic("light");
-              setStatusTarget("data");
-              onExpensesCsv?.();
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{ "--c": "#2f9a6b" }}
-            >
-              <Icon n="csv" />
-            </i>
-            <span className="nm">
-              <b>Export expenses CSV</b>
-              <small>Spreadsheet for Excel or Sheets</small>
-            </span>
-            <span className="settings-chevron" aria-hidden="true">
-              <Icon n="r" />
-            </span>
-          </button>
-
-          <button
-            className="ri settings-action app-settings-minimal-item mfs-list-row"
-            type="button"
-            onClick={() => {
-              triggerHaptic("light");
-              setStatusTarget("data");
-              onBackupRestore?.();
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{ "--c": "#8a6fd1" }}
-            >
-              <Icon n="restore" />
-            </i>
-            <span className="nm">
-              <b>Restore from backup</b>
-              <small>Import a saved .json or encrypted file</small>
-            </span>
-            <span className="settings-chevron" aria-hidden="true">
-              <Icon n="r" />
-            </span>
-          </button>
-
-          <button
-            className={`ri settings-action app-settings-minimal-item mfs-list-row${reconcileExpanded ? " is-expanded" : ""}`}
-            type="button"
-            aria-expanded={reconcileExpanded}
-            onClick={() => {
-              triggerHaptic("selection");
-              const next = !reconcileExpanded;
-              setReconcileExpanded(next);
-              if (next && profile?.connected) {
-                onVerifySqlAndSync?.();
-              }
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{
-                "--c": reconciliation.isBalanced ? "#10b981" : "#f59e0b",
-              }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="17"
-                height="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Ledger reconciliation check</b>
-              <small>
-                {reconciliation.isBalanced
-                  ? reconciliation.hasMixedCurrencies &&
-                    reconciliation.currencyTotals
-                    ? Object.entries(reconciliation.currencyTotals)
-                        .map(([code, vals]) =>
-                          formatAmountWithCurrency(
-                            vals.currentBalance || 0,
-                            code,
-                          ),
-                        )
-                        .join(" · ")
-                    : `Opening + Credits − Debits = ${money(reconciliation.totalCurrentBalance || 0)}`
-                  : `${reconciliation.discrepancyCount} account discrepancy detected`}
-              </small>
-            </span>
-            <span
-              className={`settings-inline-action mfs-status-pill${reconciliation.isBalanced ? " is-active" : ""}`}
-            >
-              {reconciliation.isBalanced && (
-                <span className="mfs-status-pill-dot" aria-hidden="true" />
-              )}
-              {reconciliation.isBalanced ? "Balanced" : "Mismatch"}
-            </span>
-          </button>
-        </div>
-
-        {reconcileExpanded && (
-          <div
-            className="mfs-reconcile-panel"
-            role="region"
-            aria-label="Ledger reconciliation details"
-          >
-            {reconciliation.hasMixedCurrencies ? (
-              <div
-                className="hint"
-                style={{
-                  margin: "0 0 10px",
-                  textAlign: "left",
-                  fontSize: "12px",
-                }}
-              >
-                Multi-currency wallets detected ({reconciliation.currencies?.join(", ")}). Each account is reconciled in its own currency below.
-              </div>
-            ) : (
-              <div className="mfs-reconcile-formula">
-                <div>
-                  <span>Opening</span>
-                  <b>{money(reconciliation.totalOpening || 0)}</b>
-                </div>
-                <span className="mfs-reconcile-op">+</span>
-                <div>
-                  <span>Credits</span>
-                  <b className="is-credit">
-                    {money(reconciliation.totalCredits || 0)}
-                  </b>
-                </div>
-                <span className="mfs-reconcile-op">−</span>
-                <div>
-                  <span>Debits</span>
-                  <b className="is-debit">
-                    {money(reconciliation.totalDebits || 0)}
-                  </b>
-                </div>
-                <span className="mfs-reconcile-op">=</span>
-                <div>
-                  <span>Current</span>
-                  <b>{money(reconciliation.totalCurrentBalance || 0)}</b>
-                </div>
-              </div>
-            )}
-            {reconcileAccounts.length > 0 && (
-              <div className="mfs-reconcile-accounts">
-                {reconcileAccounts.map((acc) => (
-                  <div key={acc.id} className="mfs-reconcile-acct-row">
-                    <div className="mfs-reconcile-acct-meta">
-                      <b>{acc.name}</b>
-                      <small>
-                        {formatAmountWithCurrency(
-                          acc.opening,
-                          acc.currency || "BDT",
-                        )}{" "}
-                        +{" "}
-                        {formatAmountWithCurrency(
-                          acc.credits,
-                          acc.currency || "BDT",
-                        )}{" "}
-                        −{" "}
-                        {formatAmountWithCurrency(
-                          acc.debits,
-                          acc.currency || "BDT",
-                        )}
-                      </small>
-                    </div>
-                    <div className="mfs-reconcile-acct-bal">
-                      <b>
-                        {formatAmountWithCurrency(
-                          acc.currentBalance,
-                          acc.currency || "BDT",
-                        )}
-                      </b>
-                      <span
-                        className={`mfs-reconcile-badge${acc.isBalanced ? " is-ok" : " is-warn"}`}
-                      >
-                        {acc.isBalanced
-                          ? "✓ OK"
-                          : `Δ ${formatAmountWithCurrency(acc.discrepancy, acc.currency || "BDT")}`}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {profile?.connected && (
-              <div
-                className="mfs-reconcile-accounts"
-                style={{
-                  marginTop: "8px",
-                  borderTop: "1px solid var(--line, rgba(128,128,128,0.14))",
-                  paddingTop: "10px",
-                }}
-              >
-                <div className="mfs-reconcile-acct-row">
-                  <div className="mfs-reconcile-acct-meta">
-                    <b>Supabase SQL &amp; Cloud Sync</b>
-                    <small>
-                      {sqlHealthChecking
-                        ? "Syncing & verifying Supabase SQL schema…"
-                        : sqlHealth?.allPassed
-                          ? `SQL v${sqlHealth.schemaVersion || "2026.11.17"} active · Cloud current ${money(sqlHealth?.cloudReconciliation?.totalCurrentBalance ?? reconciliation.totalCurrentBalance ?? 0)}`
-                          : sqlHealth?.installed
-                            ? "Partial SQL schema detected — run 20261117 migration in Supabase"
-                            : "Tap Verify to check Supabase SQL installation & sync"}
-                    </small>
-                  </div>
-                  <div className="mfs-reconcile-acct-bal">
-                    <button
-                      type="button"
-                      className={`mfs-reconcile-badge ${sqlHealth?.allPassed && Math.abs((sqlHealth?.cloudReconciliation?.totalCurrentBalance ?? reconciliation.totalCurrentBalance ?? 0) - (reconciliation.totalCurrentBalance || 0)) < 0.01 ? "is-ok" : "is-warn"}`}
-                      style={{
-                        border: "none",
-                        cursor: "pointer",
-                        font: "inherit",
-                      }}
-                      disabled={sqlHealthChecking}
-                      onClick={() => {
-                        triggerHaptic("light");
-                        onVerifySqlAndSync?.();
-                      }}
-                    >
-                      {sqlHealthChecking
-                        ? "Checking…"
-                        : sqlHealth?.allPassed &&
-                            Math.abs(
-                              (sqlHealth?.cloudReconciliation
-                                ?.totalCurrentBalance ??
-                                reconciliation.totalCurrentBalance ??
-                                0) - (reconciliation.totalCurrentBalance || 0),
-                            ) < 0.01
-                          ? "✓ SQL & Cloud OK"
-                          : "Sync & Verify"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {backupStatus && statusTarget !== "checkpoint" && (
-          <p
-            className="settings-status mfs-card-footnote"
-            role="status"
-            aria-live="polite"
-          >
-            {backupStatus}
-          </p>
-        )}
-      </section>
-
-      <section className="card app-settings-card mfs-card-list">
-        <h2>Cloud backup checkpoints</h2>
-        <div className="mfs-card-rows">
-          <button
-            className="ri settings-action app-settings-minimal-item mfs-list-row"
-            type="button"
-            disabled={checkpointBusyId === "creating"}
-            onClick={() => {
-              triggerHaptic("light");
-              setStatusTarget("checkpoint");
-              setCheckpointsExpanded(true);
-              onCreateCheckpoint?.();
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{ "--c": "#10b981" }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="17"
-                height="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-                <polyline points="17 21 17 13 7 13 7 21" />
-                <polyline points="7 3 7 8 15 8" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>
-                {checkpointBusyId === "creating"
-                  ? "Saving checkpoint…"
-                  : "Save checkpoint now"}
-              </b>
-              <small>
-                {profile?.connected
-                  ? "Automatic daily & pre-restore cloud snapshots"
-                  : "Automatic daily & pre-restore device snapshots"}
-              </small>
-            </span>
-            <span className="settings-inline-action mfs-status-pill is-active">
-              <span className="mfs-status-pill-dot" aria-hidden="true" />
-              Snapshot
-            </span>
-          </button>
-
-          <button
-            className={`ri settings-action app-settings-minimal-item mfs-list-row${checkpointsExpanded ? " is-expanded" : ""}`}
-            type="button"
-            aria-expanded={checkpointsExpanded}
-            onClick={() => {
-              triggerHaptic("selection");
-              const next = !checkpointsExpanded;
-              setCheckpointsExpanded(next);
-              if (next) {
-                onRefreshCheckpoints?.();
-              }
-            }}
-          >
-            <i
-              className="ic is-minimal mfs-row-icon"
-              style={{ "--c": "#6366f1" }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="17"
-                height="17"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polyline points="1 4 1 10 7 10" />
-                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-                <polyline points="12 7 12 12 15 15" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>Recovery checkpoints ({backupCheckpoints.length})</b>
-              <small>
-                {checkpointsLoading
-                  ? "Loading saved snapshots…"
-                  : backupCheckpoints.length > 0
-                    ? "Roll back balances & activity in one tap"
-                    : "No snapshots yet · Tap above to save one"}
-              </small>
-            </span>
-            <span
-              className={`settings-chevron${checkpointsExpanded ? " is-expanded" : ""}`}
-              aria-hidden="true"
-            >
-              <Icon n="r" />
-            </span>
-          </button>
-        </div>
-
-        {checkpointsExpanded && (
-          <div
-            className="mfs-checkpoints-list"
-            role="region"
-            aria-label="Saved backup checkpoints"
-          >
-            {backupCheckpoints.length === 0 ? (
-              <p className="mfs-checkpoints-empty">
-                {checkpointsLoading
-                  ? "Fetching checkpoints…"
-                  : "No checkpoints recorded yet. Spend automatically saves a daily snapshot and a safety snapshot before every restore."}
-              </p>
-            ) : (
-              backupCheckpoints.slice(0, 12).map((cp) => {
-                const cpType = cp.checkpointType || "daily";
-                const typeBadge =
-                  cpType === "pre_restore" || cpType === "pre_overwrite"
-                    ? "Pre-Restore"
-                    : cpType === "manual"
-                      ? "Manual"
-                      : "Daily";
-                const dateLabel = cp.createdAt
-                  ? new Date(cp.createdAt).toLocaleString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })
-                  : cp.checkpointDate || "Snapshot";
-                const summary = cp.ledgerSummary || {};
-                const totalBal =
-                  summary.totalCurrentBalance !== undefined
-                    ? summary.totalCurrentBalance
-                    : null;
-                const isRestoring = checkpointBusyId === String(cp.id);
-                return (
-                  <div key={cp.id} className="mfs-checkpoint-item">
-                    <div className="mfs-checkpoint-meta">
-                      <div className="mfs-checkpoint-title-row">
-                        <b>{dateLabel}</b>
-                        <span className={`mfs-checkpoint-badge is-${cpType}`}>
-                          {typeBadge}
-                        </span>
-                      </div>
-                      <small>
-                        {cp.cardCount ?? summary.cardCount ?? 0} cards ·{" "}
-                        {cp.expenseCount ?? summary.expenseCount ?? 0} expenses
-                        {totalBal !== null ? ` · ${money(totalBal)}` : ""}
-                      </small>
-                    </div>
-                    <button
-                      type="button"
-                      className="mfs-checkpoint-restore-btn"
-                      disabled={Boolean(checkpointBusyId)}
-                      onClick={() => {
-                        triggerHaptic("selection");
-                        setStatusTarget("checkpoint");
-                        onRestoreCheckpoint?.(cp);
-                      }}
-                    >
-                      {isRestoring ? "Restoring…" : "Restore"}
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        )}
-
-        {backupStatus && statusTarget === "checkpoint" && (
-          <p
-            className="settings-status mfs-card-footnote"
-            role="status"
-            aria-live="polite"
-          >
-            {backupStatus}
-          </p>
-        )}
-      </section>
-
-      <section className="card app-settings-card mfs-card-list">
-        <h2>App updates</h2>
-        <div className="mfs-card-rows">
-          {isAndroidPlatform() && canInstallAndroidApp && (
-            <button
-              className="ri settings-action mfs-list-row"
-              type="button"
-              disabled={installingAndroidApp}
-              onClick={async () => {
-                triggerHaptic("selection");
-                setInstallingAndroidApp(true);
-                try {
-                  const res = await window.__spendPromptInstall?.();
-                  if (res?.outcome === "accepted") {
-                    setCanInstallAndroidApp(false);
-                    onToast?.("Installing Spend on your Android home screen…");
-                  }
-                } finally {
-                  setInstallingAndroidApp(false);
-                }
-              }}
-            >
-              <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M12 3v12" />
-                  <path d="m7 10 5 5 5-5" />
-                  <path d="M5 21h14" />
-                </svg>
-              </i>
-              <span className="nm">
-                <b>Install Android app</b>
-                <small>Add native WebAPK to your home screen</small>
-              </span>
-              <span className="settings-inline-action mfs-status-pill is-active">
-                {installingAndroidApp ? "Installing…" : "Install"}
-              </span>
-            </button>
-          )}
-          <button
-            className="ri settings-action mfs-list-row"
-            type="button"
-            disabled={checkingForUpdate}
-            onClick={async () => {
-              triggerHaptic("selection");
-              if (updateAvailable) {
-                onOpenUpdateModal?.();
-                return;
-              }
-              if (onCheckForUpdates) {
-                const found = await onCheckForUpdates();
-                if (!found) {
-                  onToast?.(
-                    navigator.onLine
-                      ? `You’re on the latest version (v${currentVersion})`
-                      : "Offline — connect to the internet to check for updates",
-                  );
-                }
-              }
-            }}
-          >
-            <i
-              className="ic mfs-row-icon"
-              style={{ "--c": updateAvailable ? "#10b981" : "#3b82f6" }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.1"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 16V8" />
-                <path d="m8.5 11.5 3.5-3.5 3.5 3.5" />
-                <circle cx="12" cy="12" r="9" />
-              </svg>
-            </i>
-            <span className="nm">
-              <b>
-                {updateAvailable
-                  ? "Update available"
-                  : checkingForUpdate
-                    ? "Checking for updates…"
-                    : "Check for updates"}
-              </b>
-              <small>
-                {updateAvailable
-                  ? updateInfo?.version
-                    ? `Spend v${updateInfo.version} is ready to install`
-                    : "A new version is ready to install"
-                  : checkingForUpdate
-                    ? "Checking for new releases…"
-                    : `Installed version v${currentVersion}`}
-              </small>
-            </span>
-            <span
-              className={`settings-inline-action mfs-status-pill${updateAvailable ? " is-active" : ""}`}
-            >
-              {updateAvailable && (
-                <span className="mfs-status-pill-dot" aria-hidden="true" />
-              )}
-              {updateAvailable
-                ? "Update"
-                : checkingForUpdate
-                  ? "Checking…"
-                  : updateCheckStatus.startsWith("You’re up to date")
-                    ? "Up to date"
-                    : "Check"}
-            </span>
-          </button>
-        </div>
-        <p
-          className="settings-note mfs-card-footnote"
-          role="status"
-          aria-live="polite"
-        >
-          {updateCheckStatus ||
-            (updateAvailable
-              ? "Tap above to open the update prompt and install the latest version."
-              : `Spend v${currentVersion} · Manually check anytime if you skipped an update prompt or missed earlier releases.`)}
-        </p>
-      </section>
-    </div>
-  );
-}
-
-function PasscodeInputField({
-  value,
-  onChange,
-  onComplete,
-  hasError,
-  autoFocus = true,
-  ariaLabel = "Passcode",
-}) {
-  const inputRef = useRef(null);
-
-  return (
-    <div
-      className={`sec-pin-capsule${hasError ? " is-error" : ""}${value.length === 4 ? " is-filled" : ""}`}
-      onClick={() => inputRef.current?.focus({ preventScroll: true })}
-    >
-      <input
-        name="appPin"
-        ref={inputRef}
-        type="password"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        maxLength={4}
-        autoFocus={autoFocus}
-        data-sheet-autofocus
-        aria-label={ariaLabel}
-        value={value}
-        onChange={(e) => {
-          const next = e.target.value.replace(/\D/g, "").slice(0, 4);
-          onChange(next);
-          if (next.length === 4) {
-            onComplete?.(next);
-          }
-        }}
-        className="sec-pin-hidden-input"
-        autoComplete="off"
-      />
-      <div className="sec-pin-dots" aria-hidden="true">
-        {[0, 1, 2, 3].map((idx) => {
-          const isFilled = idx < value.length;
-          return (
-            <span
-              key={idx}
-              className={`sec-pin-dot${isFilled ? " is-filled" : ""}`}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function SecuritySheet({ onClose, onBack, onLockNow }) {
-  const [pinSet, setPinSet] = useState(() => hasAppPin());
-  const [biometricsAvailable, setBiometricsAvailable] = useState(false);
-  const [biometricsConfigured, setBiometricsConfigured] = useState(() =>
-    hasBiometricsConfigured(),
-  );
-  const [step, setStep] = useState("overview"); // "overview" | "setup_pin" | "confirm_pin"
-  const [pinDraft, setPinDraft] = useState("");
-  const [pinConfirm, setPinConfirm] = useState("");
-  const [pinError, setPinError] = useState("");
-  const [statusMsg, setStatusMsg] = useState("");
-
-  const handleBack = () => {
-    triggerHaptic("light");
-    if (step === "confirm_pin") {
-      setStep("setup_pin");
-      setPinConfirm("");
-      setPinError("");
-    } else if (step === "setup_pin") {
-      setStep("overview");
-      setPinDraft("");
-      setPinError("");
-    } else if (onBack) {
-      onBack();
-    } else {
-      onClose();
-    }
-  };
-
-  useEffect(() => {
-    isBiometricsAvailable().then((avail) => setBiometricsAvailable(avail));
-  }, []);
-
-  useLayoutEffect(() => {
-    if (step === "setup_pin" || step === "confirm_pin") {
-      const pinEl = document.querySelector(
-        ".sec-pin-hidden-input, [data-sheet-autofocus]",
-      );
-      pinEl?.focus({ preventScroll: true });
-    }
-  }, [step]);
-
-  const handleStartSetPin = () => {
-    setPinDraft("");
-    setPinConfirm("");
-    setPinError("");
-    setStep("setup_pin");
-  };
-
-  const commitPin = useCallback(async (pin) => {
-    await Promise.allSettled([
-      flushStorageWriteQueues(),
-      flushCloudSyncStorageQueues(),
-    ]);
-    await setAppPin(pin);
-    clearLocalCheckpointsMemoryCache();
-    await Promise.allSettled([
-      hydrateLocalCheckpoints(),
-      hydrateCloudSyncOutbox(),
-    ]);
-    setPinSet(true);
-    triggerHaptic("success");
-    setStatusMsg("PIN passcode enabled successfully.");
-    setStep("overview");
-  }, []);
-
-  const handleDraftPinSubmit = (e) => {
-    e?.preventDefault();
-    if (pinDraft.length !== 4) {
-      setPinError("PIN must be exactly 4 digits");
-      triggerHaptic("warning");
-      return;
-    }
-    setPinError("");
-    setStep("confirm_pin");
-  };
-
-  const handleConfirmPinSubmit = async (e) => {
-    e?.preventDefault();
-    if (pinConfirm !== pinDraft) {
-      setPinError("PINs do not match. Please try again.");
-      triggerHaptic("warning");
-      setPinConfirm("");
-      return;
-    }
-    await commitPin(pinDraft);
-  };
-
-  const handleRemovePin = async () => {
-    await Promise.allSettled([
-      flushStorageWriteQueues(),
-      flushCloudSyncStorageQueues(),
-    ]);
-    await removeAppPin();
-    clearLocalCheckpointsMemoryCache();
-    await disableBiometrics();
-    setPinSet(false);
-    setBiometricsConfigured(false);
-    triggerHaptic("delete");
-    setStatusMsg("PIN passcode removed.");
-  };
-
-  const handleToggleBiometrics = async () => {
-    if (biometricsConfigured) {
-      disableBiometrics();
-      setBiometricsConfigured(false);
-      triggerHaptic("light");
-    } else {
-      const ok = await enableBiometrics();
-      if (ok) {
-        setBiometricsConfigured(true);
-        triggerHaptic("success");
-        setStatusMsg("Biometric authentication enabled.");
-      } else {
-        triggerHaptic("warning");
-        setPinError("Could not enable biometric unlock on this device.");
-      }
-    }
-  };
-
-  return (
-    <Sheet
-      onClose={onClose}
-      header={
-        <div className="security-sheet-header">
-          <button
-            type="button"
-            className="security-sheet-back-btn"
-            aria-label={step === "overview" ? "Back to settings" : "Back"}
-            onClick={handleBack}
-          >
-            <Icon n="l" />
-          </button>
-          <h3 id="sheet-title">Security &amp; App Lock</h3>
-        </div>
-      }
-    >
-      {step === "overview" && (
-        <div className="security-sheet-content">
-          <div className="mfs-settings-section">
-            <span className="mfs-settings-section-label">APP ACCESS</span>
-            <div className="mfs-settings-group">
-              {!pinSet ? (
-                <button
-                  className="ri mfs-settings-row"
-                  type="button"
-                  onClick={handleStartSetPin}
-                >
-                  <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                  </i>
-                  <span className="nm">
-                    <b>4-Digit Passcode</b>
-                    <small>Not set</small>
-                  </span>
-                  <span className="mfs-row-badge">Set up</span>
-                  <span className="settings-chevron" aria-hidden="true">
-                    <Icon n="r" />
-                  </span>
-                </button>
-              ) : (
-                <div
-                  className="ri mfs-settings-row"
-                  style={{ justifyContent: "space-between" }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                      minWidth: 0,
-                    }}
-                  >
-                    <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <rect
-                          x="3"
-                          y="11"
-                          width="18"
-                          height="11"
-                          rx="2"
-                          ry="2"
-                        />
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                      </svg>
-                    </i>
-                    <span className="nm">
-                      <b>4-Digit Passcode</b>
-                      <small>Active</small>
-                    </span>
-                  </div>
-                  <div className="security-row-actions">
-                    <button
-                      type="button"
-                      className="security-sub-btn"
-                      onClick={handleStartSetPin}
-                    >
-                      Change
-                    </button>
-                    <button
-                      type="button"
-                      className="security-sub-btn is-danger"
-                      onClick={handleRemovePin}
-                    >
-                      Turn Off
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {pinSet && (
-                <button
-                  className="ri mfs-settings-row"
-                  type="button"
-                  aria-pressed={biometricsConfigured}
-                  disabled={!biometricsAvailable && !isNativePlatform()}
-                  onClick={handleToggleBiometrics}
-                >
-                  <i className="ic mfs-row-icon" style={{ "--c": "#6366f1" }}>
-                    {isAndroidPlatform() ? (
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
-                        <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
-                        <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
-                        <path d="M2 12a10 10 0 0 1 18-6" />
-                        <path d="M21.8 16c.2-2 .131-5.354 0-6" />
-                        <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
-                        <path d="M8.65 22c.21-.66.45-1.32.57-2" />
-                        <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
-                      </svg>
-                    ) : (
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
-                        <path d="M9 9h.01M15 9h.01M10 13a2 2 0 0 0 4 0m-2 0v2" />
-                      </svg>
-                    )}
-                  </i>
-                  <span className="nm">
-                    <b>Biometric Unlock</b>
-                    <small>
-                      {biometricsConfigured
-                        ? isAndroidPlatform()
-                          ? "Fingerprint / Biometrics"
-                          : "Face ID / Touch ID"
-                        : biometricsAvailable
-                          ? isAndroidPlatform()
-                            ? "Use Fingerprint or Biometrics"
-                            : "Off"
-                          : "Unavailable on this device"}
-                    </small>
-                  </span>
-                  <span
-                    className={"sw " + (biometricsConfigured ? "on" : "")}
-                    aria-hidden="true"
-                  />
-                </button>
-              )}
-
-
-            </div>
-          </div>
-
-          <div className="mfs-settings-section" style={{ marginTop: 14 }}>
-            <span className="mfs-settings-section-label">DATA PRIVACY</span>
-            <div className="mfs-settings-group">
-              <div className="ri mfs-settings-row">
-                <i className="ic mfs-row-icon" style={{ "--c": "#10b981" }}>
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                </i>
-                <span className="nm">
-                  <b>Cloud Encryption</b>
-                  <small>End-to-end encrypted on this device</small>
-                </span>
-                <span className="security-badge-e2e">
-                  <span className="security-badge-dot" />
-                  Protected
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {statusMsg && (
-            <p
-              className="settings-status"
-              role="status"
-              aria-live="polite"
-              style={{ marginTop: 14 }}
-            >
-              {statusMsg}
-            </p>
-          )}
-
-          {pinSet && (
-            <div style={{ marginTop: 18 }}>
-              <button
-                type="button"
-                className="security-lock-now-btn"
-                onClick={() => {
-                  lockAppManually();
-                  onLockNow?.();
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-                <span>Lock App Now</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {step === "setup_pin" && (
-        <form onSubmit={handleDraftPinSubmit} className="security-flow-wrap">
-          <div className="security-flow-icon-wrap">
-            <svg
-              viewBox="0 0 24 24"
-              width="24"
-              height="24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-          </div>
-          <h4 className="security-flow-title">Create a 4-digit passcode</h4>
-          <p className="security-flow-sub">
-            Enter 4 digits to lock Spend on this device
-          </p>
-
-          <PasscodeInputField
-            value={pinDraft}
-            onChange={(next) => {
-              setPinDraft(next);
-              setPinError("");
-            }}
-            onComplete={(fullPin) => {
-              triggerHaptic("selection");
-              setTimeout(() => {
-                setStep("confirm_pin");
-              }, 160);
-            }}
-            hasError={Boolean(pinError)}
-            ariaLabel="Create 4-digit passcode"
-          />
-
-          {pinError && (
-            <p className="security-pin-error-msg" role="alert">
-              <svg
-                viewBox="0 0 24 24"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-              <span>{pinError}</span>
-            </p>
-          )}
-
-          <div className="security-flow-actions">
-            <button
-              type="button"
-              className="security-flow-btn is-secondary"
-              onClick={() => {
-                triggerHaptic("light");
-                setStep("overview");
-                setPinDraft("");
-                setPinError("");
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="security-flow-btn is-primary"
-              disabled={pinDraft.length !== 4}
-            >
-              Continue
-            </button>
-          </div>
-        </form>
-      )}
-
-      {step === "confirm_pin" && (
-        <form onSubmit={handleConfirmPinSubmit} className="security-flow-wrap">
-          <div className="security-flow-icon-wrap">
-            <svg
-              viewBox="0 0 24 24"
-              width="24"
-              height="24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </div>
-          <h4 className="security-flow-title">Confirm your passcode</h4>
-          <p className="security-flow-sub">Re-enter the 4 digits to verify</p>
-
-          <PasscodeInputField
-            value={pinConfirm}
-            onChange={(next) => {
-              setPinConfirm(next);
-              setPinError("");
-            }}
-            onComplete={(fullPin) => {
-              if (fullPin !== pinDraft) {
-                triggerHaptic("warning");
-                setPinError("PINs do not match. Please try again.");
-                setTimeout(() => {
-                  setPinConfirm("");
-                }, 400);
-                return;
-              }
-              setTimeout(() => {
-                commitPin(pinDraft);
-              }, 160);
-            }}
-            hasError={Boolean(pinError)}
-            ariaLabel="Confirm 4-digit passcode"
-          />
-
-          {pinError && (
-            <p className="security-pin-error-msg" role="alert">
-              <svg
-                viewBox="0 0 24 24"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-              <span>{pinError}</span>
-            </p>
-          )}
-
-          <div className="security-flow-actions">
-            <button
-              type="button"
-              className="security-flow-btn is-secondary"
-              onClick={() => {
-                triggerHaptic("light");
-                setStep("setup_pin");
-                setPinConfirm("");
-                setPinError("");
-              }}
-            >
-              Back
-            </button>
-            <button
-              type="submit"
-              className="security-flow-btn is-primary"
-              disabled={pinConfirm.length !== 4}
-            >
-              Confirm
-            </button>
-          </div>
-        </form>
-      )}
-    </Sheet>
-  );
-}
 
 
 
@@ -16145,6 +13181,7 @@ export default function MobilePrototype({
               activeAccountId || activeAccountRef.current
             }
             onActiveAccountChange={syncActiveAccount}
+            profileName={profile?.hasName ? profile.name : ""}
           />
         </div>
 
@@ -16379,6 +13416,7 @@ export default function MobilePrototype({
           }}
           onSelectCard={syncActiveAccount}
           onToast={toast}
+          profileName={profile?.hasName ? profile.name : ""}
         />
       )}
       {sheet?.type === "addCard" && (
@@ -16413,6 +13451,8 @@ export default function MobilePrototype({
             }
           }}
           userProfileName={profile?.hasName ? profile.name : ""}
+          isConnected={Boolean(profile?.connected)}
+          userEmail={profile?.email || ""}
         />
       )}
       {sheet?.type === "add" && (
@@ -16491,6 +13531,8 @@ export default function MobilePrototype({
       )}
       {sheet?.type === "bud" && (
         <BudgetSheet
+          Sheet={Sheet}
+          HeroAmountField={HeroAmountField}
           S={S}
           onSave={saveBudget}
           onClear={clearBudget}
@@ -16499,6 +13541,9 @@ export default function MobilePrototype({
       )}
       {sheet?.type === "budInsights" && (
         <BudgetInsightsSheet
+          Sheet={Sheet}
+          normalizeToMonthly={normalizeToMonthly}
+          isRecurringPaused={isRecurringPaused}
           S={S}
           onEditBudget={openBudget}
           onClose={close}
@@ -16506,6 +13551,7 @@ export default function MobilePrototype({
       )}
       {sheet?.type === "set" && (
         <SettingsSheet
+          Sheet={Sheet}
           S={S}
           profile={profile}
           hapticsEnabled={hapticsEnabled}
@@ -16519,6 +13565,7 @@ export default function MobilePrototype({
       )}
       {sheet?.type === "sec" && (
         <SecuritySheet
+          Sheet={Sheet}
           onClose={close}
           onBack={() => {
             triggerHaptic("selection");
